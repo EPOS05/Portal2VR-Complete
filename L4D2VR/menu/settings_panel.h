@@ -222,4 +222,9 @@ private:
     double lastHotDraw_[kMaxRows] = {};          // when a pointed-at row was last redrawn (see update())
 };
 
+// The zoom screen above the portal gun: a dialog plate with its title tab, and a window for the zoomed view.
+constexpr int kScopeViewX = 28, kScopeViewY = 120, kScopeViewW = 1032, kScopeViewH = 774;
+constexpr int kScopeWidth = kScopeViewW + 2 * kScopeViewX, kScopeHeight = kScopeViewY + kScopeViewH + kScopeViewX;
+Canvas paintScope();
+
 } // namespace menu

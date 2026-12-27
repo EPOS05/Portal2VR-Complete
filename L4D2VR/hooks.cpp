@@ -9,6 +9,7 @@
 #include "vr.h"
 #include "offsets.h"
 #include "sigscanner.h"
+#include "stereo_noise.h"
 #include <iostream>
 #include <algorithm>
 #include <cstring>
@@ -82,6 +83,123 @@ Hooks::Hooks(Game *game)
 		hkRumbleEffect.createHook((LPVOID)m_Game->m_Offsets->RumbleEffect.address, &dRumbleEffect);
 		hkRumbleEffect.enableHook();
 	}
+
+	if (m_Game->m_Offsets->ComputeShadows.address && m_Game->m_Offsets->UnlockShadows.address)
+	{
+		if (!hkComputeShadows.createHook((LPVOID)m_Game->m_Offsets->ComputeShadows.address, reinterpret_cast<LPVOID>(&dComputeShadows))
+			&& !hkUnlockShadows.createHook((LPVOID)m_Game->m_Offsets->UnlockShadows.address, reinterpret_cast<LPVOID>(&dUnlockShadows)))
+		{
+			// Unlock first: on its own it changes nothing.
+			hkUnlockShadows.enableHook();
+			hkComputeShadows.enableHook();
+		}
+	}
+	else
+		modLog("mod", "Shadow functions not found: each eye draws its own shadows");
+
+	initGlowViews();
+
+	if (!StereoNoise::Install())
+		modLog("mod", "Random functions not found: screen noise can differ between the eyes");
+}
+
+// ---------------------------------------------------------------- Shadows once for both eyes
+// A light's shadow map looks the same from either eye. The game computes the maps, draws the view with them and then
+// releases them. The left eye's release is held back, so the right eye can draw with the same maps without computing
+// them again. (Portal 2 VR Enriched showed that this can be done.)
+namespace
+{
+	int s_Eye = 0;					// 1 or 2 while that eye is drawn
+	bool s_ShareShadows = false;	// false with a portal between the eyes: they look from very different places
+	float s_EyesApart = 0.0f;
+	void *s_ShadowManager = nullptr;	// set while the left eye's maps are to be kept
+	bool s_ShadowsHeld = false;
+	Vector s_ShadowOrigin, s_ShadowForward;
+
+	Vector ForwardOf(const CViewSetup &view)
+	{
+		Vector forward, right, up;
+		QAngle::AngleVectors(QAngle(view.angles.x, view.angles.y, view.angles.z), &forward, &right, &up);
+		return forward;
+	}
+
+	void ReleaseShadows()
+	{
+		if (s_ShadowsHeld && s_ShadowManager)
+			Hooks::hkUnlockShadows.fOriginal(s_ShadowManager);
+		s_ShadowsHeld = false;
+		s_ShadowManager = nullptr;
+	}
+}
+
+void __fastcall Hooks::dComputeShadows(void *ecx, void *edx, const CViewSetup &view)
+{
+	if (s_Eye == 2 && s_ShadowsHeld && VectorLength(view.origin - s_ShadowOrigin) <= s_EyesApart * 1.5f + 0.5f
+		&& DotProduct(ForwardOf(view), s_ShadowForward) > 0.9999f)
+		return;
+
+	ReleaseShadows();	// another view in between, such as a monitor
+
+	if (s_Eye != 1 || !s_ShareShadows)
+		return hkComputeShadows.fOriginal(ecx, view);
+
+	s_ShadowManager = ecx;
+	s_ShadowOrigin = view.origin;
+	s_ShadowForward = ForwardOf(view);
+
+	// Only lights in view get a map. Step back far enough that the right eye's view fits inside this one.
+	float halfWidth = tanf(view.fov * 3.14159265f / 360.0f);
+	if (view.m_flAspectRatio > 1.0f)
+		halfWidth /= view.m_flAspectRatio;	// the height is the narrower side
+	CViewSetup wider = view;
+	wider.origin -= s_ShadowForward * (s_EyesApart / (std::max)(halfWidth, 0.2f));
+	hkComputeShadows.fOriginal(ecx, wider);
+}
+
+void __fastcall Hooks::dUnlockShadows(void *ecx, void *edx)
+{
+	if (s_Eye == 1 && s_ShadowManager == ecx && !s_ShadowsHeld)
+	{
+		s_ShadowsHeld = true;
+		return;
+	}
+	s_ShadowsHeld = false;
+	s_ShadowManager = nullptr;
+	hkUnlockShadows.fOriginal(ecx);
+}
+
+// The game measures how bright each glow is by how much of it got drawn, and keeps that per numbered view. Both eyes
+// have the same number, so a glow outside one eye's picture was put out in the other too. For the code that keeps those
+// measurements, the right eye and the zoomed view get numbers of their own. To the rest of the game nothing changes.
+static const uint8_t *s_GlowCode = nullptr;		// GetFractionVisible; the rest of that code is around it
+
+int __cdecl Hooks::dCurrentViewID()
+{
+	const int view = hkCurrentViewID.fOriginal();
+	const uint8_t *caller = static_cast<const uint8_t *>(_ReturnAddress());
+	if (view < 0 || caller < s_GlowCode - 0x2600 || caller > s_GlowCode + 0x100)
+		return view;
+	if (s_Eye == 2)
+		return view + 100;
+	return m_DrawingZoom ? view + 200 : view;
+}
+
+void Hooks::initGlowViews()
+{
+	s_GlowCode = static_cast<const uint8_t *>(SigScanner::FindUnique("client.dll",
+		"55 8B EC 51 56 8B F1 80 BE 8C 00 00 00 00 0F 84 A4 00 00 00 A1 ? ? ? ? 83 78 30 00 0F 85 95 00 00 00 E8"));
+	if (s_GlowCode)
+	{
+		// CurrentViewID, where the function just found calls it
+		const uint8_t *call = s_GlowCode + 35;
+		void *currentViewID = const_cast<uint8_t *>(call + 5 + *reinterpret_cast<const int32_t *>(call + 1));
+		if (!hkCurrentViewID.createHook(currentViewID, reinterpret_cast<LPVOID>(&dCurrentViewID)))
+		{
+			hkCurrentViewID.enableHook();
+			return;
+		}
+	}
+	modLog("mod", "Glow functions not found: a glow near the edge of one eye can go out");
 }
 
 Hooks::~Hooks()
@@ -579,7 +697,15 @@ void __fastcall Hooks::dRenderView(void *ecx, void *edx, CViewSetup &setup, CVie
 	rndrContext->Release();
 	m_CopyNear = leftEyeView.zNear;
 	m_DrawingEyes = true;
+	s_ShareShadows = !leftThrough && !rightThrough;
+	s_EyesApart = VectorLength(rightEye - leftEye);
+	StereoNoise::NextFrame();
+	HookClear();
+	s_Eye = 1;
+	StereoNoise::BeginEye();
 	hkRenderView.fOriginal(ecx, leftEyeView, hudViewSetup, nClearFlags, whatToDraw);
+	StereoNoise::EndEye();
+	s_Eye = 0;
 	
 	// Right eye CViewSetup
 	tempAngle = QAngle(setup.angles.x, setup.angles.y, setup.angles.z);
@@ -613,10 +739,40 @@ void __fastcall Hooks::dRenderView(void *ecx, void *edx, CViewSetup &setup, CVie
 	rndrContext->SetRenderTarget(m_VR->m_RightEyeTexture);
 	rndrContext->Release();
 	m_CopyNear = rightEyeView.zNear;
+	s_Eye = 2;
+	StereoNoise::BeginEye();
 	hkRenderView.fOriginal(ecx, rightEyeView, hudViewSetup, nClearFlags, whatToDraw);
+	StereoNoise::EndEye();
+	s_Eye = 0;
+	ReleaseShadows();
 	m_DrawingEyes = false;
 	if (!pauseMenu)
 		CaptureHud();
+
+	// Zoom: one more view, narrow, along the portal gun, for the screen above it.
+	if (!pauseMenu && m_VR->m_ZoomTexture && m_VR->m_ScopeTexture && m_VR->Zooming())
+	{
+		CViewSetup zoomView = leftEyeView;
+		QAngle angles;
+		m_VR->ScopeView(zoomView.origin, angles);
+		zoomView.angles.Init(angles.x, angles.y, angles.z);
+		zoomView.width = zoomView.m_nUnscaledWidth = menu::kScopeViewW;
+		zoomView.height = zoomView.m_nUnscaledHeight = menu::kScopeViewH;
+		zoomView.m_flAspectRatio = static_cast<float>(menu::kScopeViewW) / menu::kScopeViewH;
+		zoomView.fov = VR::kZoomFov;
+		zoomView.zNear = 2;
+		m_VR->m_HideOwnModel = false;
+
+		IMatRenderContext *zoomContext = matSystem->GetRenderContext();
+		zoomContext->SetRenderTarget(m_VR->m_ZoomTexture);
+		zoomContext->Release();
+		m_CopyNear = zoomView.zNear;
+		m_DrawingZoom = true;
+		hkRenderView.fOriginal(ecx, zoomView, hudViewSetup, nClearFlags, whatToDraw & ~(RENDERVIEW_DRAWVIEWMODEL | RENDERVIEW_DRAWHUD));
+		m_DrawingZoom = false;
+		m_VR->DrawScope();
+		m_VR->m_ZoomDrawn = true;
+	}
 
 	m_VR->m_HideOwnModel = false;
 	m_PushedHud = false;
@@ -1102,6 +1258,8 @@ int __fastcall Hooks::dDrawEffect(void *ecx, void *edx, int flags, const void *i
 {
 	// ecx is the effect's renderable, 8 bytes into the effect.
 	const void *effect = static_cast<uint8_t *>(ecx) - 8;
+	if (m_DrawingZoom && effect == m_VR->m_AimBeam)
+		return 0;	// the laser pointer would cross the zoomed view
 	if (m_VR->m_EffectsThroughPortal && !m_DrawingCopy
 		&& (effect == m_HandEffects[0].mirrored || effect == m_HandEffects[1].mirrored))
 		return 0;	// already drawn by DrawExitCopy
@@ -1124,6 +1282,43 @@ HRESULT __stdcall Hooks::dSetRenderState(IDirect3DDevice9 *device, D3DRENDERSTAT
 			value = D3DCMP_LESSEQUAL;
 	}
 	return hkSetRenderState.fOriginal(device, state, value);
+}
+
+// Right after the game clears the depth of the eye it is drawing, depth is filled in where the headset shows nothing,
+// so nothing gets drawn there. See lens_mask.h.
+HRESULT __stdcall Hooks::dClear(IDirect3DDevice9 *device, DWORD count, const D3DRECT *rects, DWORD flags, D3DCOLOR color,
+	float z, DWORD stencil)
+{
+	const HRESULT result = hkClear.fOriginal(device, count, rects, flags, color, z, stencil);
+	if (!s_Eye || count || !(flags & D3DCLEAR_ZBUFFER))
+		return result;
+
+	const int eye = s_Eye - 1;
+	IDirect3DSurface9 *target = nullptr;
+	if (FAILED(device->GetRenderTarget(0, &target)) || !target)
+		return result;
+	const bool isEye = target == (eye ? m_VR->m_D9RightEyeSurface : m_VR->m_D9LeftEyeSurface);
+	target->Release();
+	const std::vector<lensmask::Rect> &mask = m_VR->m_LensMask[eye];
+	if (isEye && !mask.empty())
+	{
+		static_assert(sizeof(lensmask::Rect) == sizeof(D3DRECT), "handed to Direct3D as they are");
+		hkClear.fOriginal(device, static_cast<DWORD>(mask.size()), reinterpret_cast<const D3DRECT *>(mask.data()),
+			D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, D3DCOLOR_XRGB(0, 0, 0), 0.0f, 0);
+	}
+	return result;
+}
+
+void Hooks::HookClear()
+{
+	IDirect3DDevice9 *device = nullptr;
+	if (hkClear.fOriginal || !m_VR->m_D9LeftEyeSurface || FAILED(m_VR->m_D9LeftEyeSurface->GetDevice(&device)) || !device)
+		return;
+	// Clear is function 43 of the device.
+	void *clear = (*reinterpret_cast<void ***>(device))[43];
+	if (!hkClear.createHook(clear, reinterpret_cast<LPVOID>(&dClear)))
+		hkClear.enableHook();
+	device->Release();
 }
 
 // Returns the device (to be passed on to nothing but Release) or null if it can't be done.
@@ -1341,6 +1536,8 @@ void Hooks::dDrawModelExecute(void *ecx, void *edx, void *renderContext, void *s
 
 		// Draws it on this side of the portal, or where this side comes out.
 		const auto draw = [&](const ModelRenderInfo_t &base, bool beyond) {
+			if (m_DrawingZoom)
+				return;		// what you carry would fill the zoomed view
 			const Vector &to = beyond ? m_VR->m_HeldFarAt : m_VR->m_HeldDrawAt;
 			const QAngle *turn = !m_VR->m_HeldDrawTurned ? nullptr
 				: beyond ? &m_VR->m_HeldFarAngles : &m_VR->m_HeldDrawAngles;
@@ -1720,10 +1917,11 @@ double __fastcall Hooks::dComputeError(void* ecx, void* edx) {
 }
 
 // The player whose carried object is being moved right now, the object, and whether it is one you aim with
-// (a redirection cube). The last two are learnt while the game works out which way the object faces.
+// (a redirection cube, or a cube with legs). The last two are learnt while the game works out which way the object faces.
 static thread_local void *s_Carrier = nullptr;
 static thread_local const uint8_t *s_Carried = nullptr;
 static thread_local bool s_CarriedIsAimed = false;
+static thread_local bool s_CarriedHasLegs = false;
 
 // Where the carrying player's hand is and where it points. False when the game's own carry logic should be left
 // alone: not a VR player. Your own hand may be past a portal's surface; dSetCarryTarget handles that.
@@ -1858,10 +2056,29 @@ void __fastcall Hooks::dSetCarryTarget(void *ecx, void *edx, const Vector *posit
 			if (beyond)
 				facing = TransformAnglesToWorldSpace(facing, portal.As3x4());
 
-			// A redirection cube sends the laser exactly where the hand points.
+			// A redirection cube sends the laser exactly where the hand points. A cube with legs follows the wrist in
+			// the same way, keeping the side the game turns to you, to the nearest quarter turn.
+			float yaw = 0.0f;
+			if (s_CarriedHasLegs && player > 0 && player < 65)
+			{
+				struct Side { const uint8_t *object; float yaw; };
+				static thread_local Side sides[65] = {};
+				Side &side = sides[player];
+				if (side.object != s_Carried && !reaches && !beyond)
+				{
+					// The hand's heading, as TurnWithHand takes it.
+					const float heading = atan2f(forward.y - up.y * forward.z, forward.x - up.x * forward.z) * (180.0f / 3.14159265f);
+					side.object = s_Carried;
+					side.yaw = 90.0f * std::round(std::remainder(angles->y - heading, 360.0f) / 90.0f);
+				}
+				if (side.object == s_Carried)
+					yaw = side.yaw;
+			}
 			if (s_CarriedIsAimed)
 			{
-				facing = pointing;
+				matrix3x4_t wrist;
+				AngleMatrix(pointing, wrist);
+				facing = TransformAnglesToWorldSpace(QAngle(0, yaw, 0), wrist);
 				if (beyond)
 					facing = TransformAnglesToWorldSpace(facing, portal.As3x4());
 			}
@@ -1871,6 +2088,7 @@ void __fastcall Hooks::dSetCarryTarget(void *ecx, void *edx, const Vector *posit
 				m_CarryDistance = held;
 				m_CarryRadius = radius;
 				m_CarryAimed = s_CarriedIsAimed;
+				m_CarryYaw = yaw;
 				m_CarriedServer = s_Carried;
 				m_CarryTick = GetTickCount();
 			}
@@ -1896,9 +2114,11 @@ bool __cdecl Hooks::dPreferredCarryAngles(void* entity, void* pPlayer, const voi
 	if (s_Carrier && s_Carrier == pPlayer)
 	{
 		s_Carried = static_cast<const uint8_t *>(entity);
-		// m_iClassname is at +0x60. The only cube with a way of its own to be held is the redirection cube.
+		// m_iClassname is at +0x60.
 		const char *name = *reinterpret_cast<const char *const *>(s_Carried + 0x60);
-		s_CarriedIsAimed = preferred && name && !strcmp(name, "prop_weighted_cube");
+		s_CarriedHasLegs = name && !strcmp(name, "prop_monster_box");
+		// The only weighted cube with a way of its own to be held is the redirection cube.
+		s_CarriedIsAimed = s_CarriedHasLegs || (preferred && name && !strcmp(name, "prop_weighted_cube"));
 		if (preferred)
 			TurnWithHand(pPlayer, *out);
 	}
@@ -1913,6 +2133,7 @@ bool __fastcall Hooks::dUpdateObject(void* ecx, void* edx, void* pPlayer, float 
 	s_Carrier = pPlayer;
 	s_Carried = nullptr;
 	s_CarriedIsAimed = false;
+	s_CarriedHasLegs = false;
 
 	bool value = hkUpdateObject.fOriginal(ecx, pPlayer, flError, bIsTeleport);
 

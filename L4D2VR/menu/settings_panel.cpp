@@ -689,6 +689,15 @@ void gameButton(Canvas& c, const SettingsPanel::Hit& h, const std::string& label
 
 } // namespace
 
+Canvas paintScope()
+{
+    Canvas c(kScopeWidth, kScopeHeight);
+    c.paste(painted(kScopeWidth, kScopeHeight, 360, (int)kTitleH));
+    c.text(fontBold(), "ZOOM", 34, kTitleH / 2 + 6, 70, kInk, Align::Left);
+    c.strokeRoundRect(kScopeViewX - 2.f, kScopeViewY - 2.f, kScopeViewW + 4.f, kScopeViewH + 4.f, 0, 3, rgb(70, 72, 74));
+    return c;
+}
+
 void SettingsPanel::drawHintIcon(Canvas& c, const std::string& label)
 {
     const Color body = rgb(28, 30, 34, 235), line = rgb(255, 255, 255);

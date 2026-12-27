@@ -1,4 +1,6 @@
 #pragma once
+#include "lens_mask.h"
+#include <vector>
 #include <mutex>
 #include <map>
 #include <string>
@@ -214,13 +216,36 @@ public:
 		Texture_LeftEye,
 		Texture_RightEye,
 		Texture_HUD,
-		Texture_Blank
+		Texture_Blank,
+		Texture_Zoom,
+		Texture_Scope
 	};
 
 	ITexture *m_LeftEyeTexture;
 	ITexture *m_RightEyeTexture;
 	ITexture *m_HUDTexture;
 	ITexture *m_BlankTexture = nullptr;
+	ITexture *m_ZoomTexture = nullptr;
+	IDirect3DSurface9 *m_D9ZoomSurface = nullptr;
+	SharedTextureHolder m_VKZoom;
+	ITexture *m_ScopeTexture = nullptr;				// the zoom screen: its frame, with the zoomed view copied in
+	IDirect3DSurface9 *m_D9ScopeSurface = nullptr;
+	SharedTextureHolder m_VKScope;
+	static constexpr float kZoomFov = 10.0f;      // about three times as large as with the eye		// degrees across the zoomed view
+	const void *m_AimBeam = nullptr;				// the laser pointer's effect, left out of the zoomed view
+	std::vector<lensmask::Rect> m_LensMask[2];		// pixels of each eye the headset never shows (lens_mask.h)
+	bool m_ZoomDrawn = false;						// this frame's zoom screen is in m_ScopeTexture
+	bool Zooming() const { return (m_HeldCommands & (1u << Held_Zoom)) != 0; }
+	vr::VROverlayHandle_t m_ZoomHandle = vr::k_ulOverlayHandleInvalid;
+	Vector m_ScopeForward;							// where the zoomed view looks, with the hand's shake taken out
+	IDirect3DSurface9 *m_ScopeFrameIn = nullptr;	// the surface that has the frame painted into it
+	vr::HmdMatrix34_t m_ScopeTransform = {};
+	vr::TrackedDeviceIndex_t m_ScopeDevice = vr::k_unTrackedDeviceIndexInvalid;
+	void ScopeView(Vector &origin, QAngle &angles);
+	void DrawScope();
+	void PlaceScope();
+	void ShowZoom();
+	void HideZoom();
 
 	IDirect3DSurface9 *m_D9LeftEyeSurface = nullptr;
 	IDirect3DSurface9 *m_D9RightEyeSurface;
@@ -251,7 +276,7 @@ public:
 	vr::VRActiveActionSet_t m_ActiveActionSets[2];
 
 	// Console commands held down by a button (see HoldCommand)
-	enum HeldButton { Held_Attack, Held_Attack2, Held_Jump, Held_Duck, Held_Use, Held_Reload, Held_Count };
+	enum HeldButton { Held_Attack, Held_Attack2, Held_Jump, Held_Duck, Held_Use, Held_Reload, Held_Zoom, Held_Count };
 	unsigned int m_HeldCommands = 0;
 	void HoldCommand(HeldButton button, bool down);
 	void ReleaseHeldCommands();

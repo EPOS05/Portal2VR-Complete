@@ -43,6 +43,9 @@ public:
     Offset GetFullScreenTexture =        { "client.dll", 0x1A83F0, "A1 ? ? ? ? 85 C0 75 53 8B 0D ? ? ? ? 8B 01 8B 90 ? ? ? ? 6A 00 6A 01 68 ? ? ? ? 68 ? ? ? ? FF D2 50 B9 ? ? ? ? E8 ? ? ? ? 80 3D ? ? ? ? ? 75 1C 8B 0D ? ? ? ? 8B 01 8B 90 ? ? ? ? 68 ? ? ? ? C6 05 ? ? ? ? ? FF D2 A1 ? ? ? ? C3" };
     // The game's vibration player (client.dll). Without it only the mod's own haptics are felt.
     Offset RumbleEffect =                { "client.dll", 0xBE600, "55 8B EC 57 8B F9 8A 4D 0C 84 C9 75 ? 8B 4D 08 0F 57 C0", 0, true };
+    // CClientShadowMgr::ComputeShadowDepthTextures and ::UnlockAllShadowDepthTextures
+    Offset ComputeShadows =              { "client.dll", 0xF18E0, "55 8B EC 81 EC 78 09 00 00 A1 ? ? ? ? 83 78 30 00 53 56 8B F1 57 89 75 FC", 0, true };
+    Offset UnlockShadows =               { "client.dll", 0xEEDE0, "33 C0 39 81 6C 01 00 00 7E 19 8D 9B 00 00 00 00 8B 91 74 01 00 00 C6 04 10 00", 0, true };
     Offset RenderView =                  { "client.dll", 0x1F2120, "55 8B EC 83 EC 2C 53 56 8B F1 6A 00 8D 8E ? ? ? ? E8 ? ? ? ?" };
     Offset g_pClientMode =               { "client.dll", 0x28A600, "8B 0D ? ? ? ? 8B", 2 };
     Offset CalcViewModelView =           { "client.dll", 0x27D750, "55 8B EC 83 EC 34 53 8B D9 80 BB" };

@@ -69,6 +69,15 @@ VR::VR(Game *game)
     m_TextureBounds[1].vMax = 0.5f - 0.5f * r_top / tanHalfFov[1];
 
     m_Aspect = tanHalfFov[0] / tanHalfFov[1];
+
+    // What of each eye's picture is never handed to SteamVR, so it is not drawn.
+    for (int eye = 0; eye < 2; ++eye)
+    {
+        const vr::VRTextureBounds_t &shown = m_TextureBounds[eye];
+        m_LensMask[eye] = lensmask::build(m_RenderWidth, m_RenderHeight, shown.uMin, shown.vMin, shown.uMax, shown.vMax);
+        modLog("mod", "Not drawn in the " + std::string(eye ? "right" : "left") + " eye: "
+            + std::to_string(static_cast<int>(lensmask::share(m_LensMask[eye], m_RenderWidth, m_RenderHeight) * 100.0f + 0.5f)) + "%");
+    }
     m_Fov = 2.0f * atan(tanHalfFov[0]) * 360 / (3.14159265358979323846 * 2);
 
     InstallApplicationManifest("manifest.vrmanifest");
@@ -269,6 +278,12 @@ void VR::CreateVRTextures()
     m_CreatingTextureID = Texture_HUD;
     m_HUDTexture = m_Game->m_MaterialSystem->CreateNamedRenderTargetTextureEx("vrHUD", m_RenderWidth, m_RenderHeight, RT_SIZE_NO_CHANGE, m_Game->m_MaterialSystem->GetBackBufferFormat(), MATERIAL_RT_DEPTH_SHARED, TEXTUREFLAGS_NOMIP);
     
+    m_CreatingTextureID = Texture_Zoom;
+    m_ZoomTexture = m_Game->m_MaterialSystem->CreateNamedRenderTargetTextureEx("vrZoom", menu::kScopeViewW, menu::kScopeViewH, RT_SIZE_NO_CHANGE, m_Game->m_MaterialSystem->GetBackBufferFormat(), MATERIAL_RT_DEPTH_SEPARATE, TEXTUREFLAGS_NOMIP);
+
+    m_CreatingTextureID = Texture_Scope;
+    m_ScopeTexture = m_Game->m_MaterialSystem->CreateNamedRenderTargetTextureEx("vrScope", menu::kScopeWidth, menu::kScopeHeight, RT_SIZE_NO_CHANGE, IMAGE_FORMAT_BGRA8888, MATERIAL_RT_DEPTH_SHARED, TEXTUREFLAGS_NOMIP);
+
     m_CreatingTextureID = Texture_Blank;
     m_BlankTexture = m_Game->m_MaterialSystem->CreateNamedRenderTargetTextureEx("blankTexture", 512, 512, RT_SIZE_NO_CHANGE, m_Game->m_MaterialSystem->GetBackBufferFormat(), MATERIAL_RT_DEPTH_SHARED, TEXTUREFLAGS_NOMIP);
     
@@ -289,6 +304,219 @@ namespace
         explicit QueueGuard(bool lock) : locked(lock) { if (locked) g_D3DVR9->LockSubmissionQueue(); }
         ~QueueGuard() { if (locked) g_D3DVR9->UnlockSubmissionQueue(); }
     };
+}
+
+void VR::HideZoom()
+{
+    m_ScopeForward = Vector(0, 0, 0);
+    if (m_ZoomHandle != vr::k_ulOverlayHandleInvalid)
+        m_Overlay->HideOverlay(m_ZoomHandle);
+}
+
+// Where the zoomed view looks from and to: along the portal gun, also through a portal.
+void VR::ScopeView(Vector &origin, QAngle &angles)
+{
+    Vector direction = m_RightControllerForward;
+    VectorNormalize(direction);
+
+    // Magnified, the hand's shake is magnified too. Small movements are eased, large ones followed at once.
+    if (VectorLength(m_ScopeForward) > 0.5f)
+    {
+        const float degrees = std::acos(std::clamp(DotProduct(m_ScopeForward, direction), -1.0f, 1.0f)) * 180.0f / 3.14159265f;
+        const float follow = std::clamp(degrees / 3.0f, 0.08f, 1.0f);
+        direction = m_ScopeForward * (1.0f - follow) + direction * follow;
+        VectorNormalize(direction);
+    }
+    m_ScopeForward = direction;
+
+    origin = GetRightControllerAbsPos() + direction * 10.0f;    // past the gun
+
+    // Near a portal, the view must be wholly on one side: in front of it, the near plane would cut through the
+    // portal, and a camera just past it would be inside the wall. So it goes over a little before reaching it.
+    const Vector ahead = origin + direction * 12.0f;
+    VMatrix portal;
+    if (PortalBetween(ahead, portal))
+    {
+        origin = portal * ahead;
+        direction = portal * (ahead + direction) - origin;
+        VectorNormalize(direction);
+    }
+    QAngle::VectorAngles(direction, angles);         // level, as the screen is
+}
+
+// Puts the zoomed view into the frame.
+void VR::DrawScope()
+{
+    IDirect3DDevice9 *device = nullptr;
+    if (!m_D9ZoomSurface || !m_D9ScopeSurface || FAILED(m_D9ScopeSurface->GetDevice(&device)))
+        return;
+
+    if (m_ScopeFrameIn != m_D9ScopeSurface)
+    {
+        const menu::Canvas frame = menu::paintScope();
+        IDirect3DSurface9 *memory = nullptr;
+        D3DLOCKED_RECT locked;
+        if (SUCCEEDED(device->CreateOffscreenPlainSurface(frame.width(), frame.height(), D3DFMT_A8R8G8B8,
+                D3DPOOL_SYSTEMMEM, &memory, nullptr))
+            && SUCCEEDED(memory->LockRect(&locked, nullptr, 0)))
+        {
+            for (int y = 0; y < frame.height(); ++y)
+            {
+                const uint8_t *from = frame.data() + static_cast<size_t>(y) * frame.width() * 4;
+                uint8_t *to = static_cast<uint8_t *>(locked.pBits) + static_cast<size_t>(y) * locked.Pitch;
+                for (int x = 0; x < frame.width(); ++x, from += 4, to += 4)
+                {
+                    to[0] = from[2]; to[1] = from[1]; to[2] = from[0]; to[3] = from[3];
+                }
+            }
+            memory->UnlockRect();
+            if (SUCCEEDED(device->UpdateSurface(memory, nullptr, m_D9ScopeSurface, nullptr)))
+                m_ScopeFrameIn = m_D9ScopeSurface;
+        }
+        if (memory)
+            memory->Release();
+    }
+
+    const RECT window = { menu::kScopeViewX, menu::kScopeViewY,
+        menu::kScopeViewX + menu::kScopeViewW, menu::kScopeViewY + menu::kScopeViewH };
+    device->StretchRect(m_D9ZoomSurface, nullptr, m_D9ScopeSurface, &window, D3DTEXF_LINEAR);
+
+    // The game keeps depth in the picture's alpha, which would make the view see-through close to walls. Alpha
+    // alone is painted solid over the window, then the crosshair. The game's render state is put back after.
+    IDirect3DStateBlock9 *state = nullptr;
+    IDirect3DSurface9 *target = nullptr, *depth = nullptr;
+    if (SUCCEEDED(device->CreateStateBlock(D3DSBT_ALL, &state)) && SUCCEEDED(device->GetRenderTarget(0, &target)))
+    {
+        device->GetDepthStencilSurface(&depth);
+        device->SetRenderTarget(0, m_D9ScopeSurface);
+        device->SetDepthStencilSurface(nullptr);
+
+        struct Corner { float x, y, z, rhw; D3DCOLOR color; };
+        const float left = window.left - 0.5f, top = window.top - 0.5f, right = window.right - 0.5f, bottom = window.bottom - 0.5f;
+        const D3DCOLOR solid = 0xFF000000;
+        const Corner quad[4] = { { left, top, 0, 1, solid }, { right, top, 0, 1, solid },
+                                 { left, bottom, 0, 1, solid }, { right, bottom, 0, 1, solid } };
+        device->SetVertexShader(nullptr);
+        device->SetPixelShader(nullptr);
+        device->SetFVF(D3DFVF_XYZRHW | D3DFVF_DIFFUSE);
+        device->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG2);
+        device->SetTextureStageState(0, D3DTSS_COLORARG2, D3DTA_DIFFUSE);
+        device->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG2);
+        device->SetTextureStageState(0, D3DTSS_ALPHAARG2, D3DTA_DIFFUSE);
+        device->SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_DISABLE);
+        device->SetRenderState(D3DRS_COLORWRITEENABLE, D3DCOLORWRITEENABLE_ALPHA);
+        device->SetRenderState(D3DRS_ZENABLE, FALSE);
+        device->SetRenderState(D3DRS_STENCILENABLE, FALSE);
+        device->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+        device->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
+        device->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
+        device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+        device->SetRenderState(D3DRS_FOGENABLE, FALSE);
+        device->SetRenderState(D3DRS_CLIPPLANEENABLE, 0);
+        device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof(Corner));
+
+        const int x = (window.left + window.right) / 2, y = (window.top + window.bottom) / 2;
+        const auto marks = [&](int grow, D3DCOLOR color) {
+            const auto box = [&](int l, int t, int r, int b) {
+                return D3DRECT{ x + l - grow, y + t - grow, x + r + grow, y + b + grow };
+            };
+            const D3DRECT rects[] = { box(-4, -4, 4, 4), box(-40, -2, -18, 2), box(18, -2, 40, 2),
+                                      box(-2, -40, 2, -18), box(-2, 18, 2, 40) };
+            device->Clear(5, rects, D3DCLEAR_TARGET, color, 0.0f, 0);
+        };
+        marks(3, D3DCOLOR_XRGB(14, 15, 16));
+        marks(0, D3DCOLOR_XRGB(246, 247, 248));
+
+        device->SetRenderTarget(0, target);
+        device->SetDepthStencilSurface(depth);
+        state->Apply();
+    }
+    if (depth) depth->Release();
+    if (target) target->Release();
+    if (state) state->Release();
+    device->Release();
+
+    PlaceScope();
+}
+
+// The screen hangs above the gun, turned towards your eyes and level with the floor, so neither tilting your head nor
+// your wrist turns it. It is placed against the gun hand's controller, so SteamVR moves it with your hand between the
+// game's frames.
+void VR::PlaceScope()
+{
+    const Vector at = GetRightControllerAbsPos() + Vector(0, 0, 0.17f * m_VRScale);
+    const Vector delta = at - GetViewOrigin(m_SetupOrigin);
+    // In head coordinates (metres): x right, y up, z backward. As for the aim dot.
+    const float position[3] = { DotProduct(delta, m_HmdRight) / m_VRScale, m_EyeZ + DotProduct(delta, m_HmdUp) / m_VRScale,
+                                -DotProduct(delta, m_HmdForward) / m_VRScale };
+
+    // Then in SteamVR's room, where y is up.
+    const vr::HmdMatrix34_t &head = m_Poses[vr::k_unTrackedDeviceIndex_Hmd].mDeviceToAbsoluteTracking;
+    float centre[3], z[3];
+    for (int row = 0; row < 3; ++row)
+    {
+        centre[row] = head.m[row][0] * position[0] + head.m[row][1] * position[1] + head.m[row][2] * position[2]
+            + head.m[row][3];
+        z[row] = head.m[row][3] - centre[row];      // towards the head
+    }
+    const float length = (std::max)(0.05f, sqrtf(z[0] * z[0] + z[1] * z[1] + z[2] * z[2]));
+    for (float &v : z)
+        v /= length;
+    const float flat = sqrtf(z[0] * z[0] + z[2] * z[2]);
+    const float x[3] = { flat > 0.001f ? z[2] / flat : 1.0f, 0.0f, flat > 0.001f ? -z[0] / flat : 0.0f };
+    const float y[3] = { z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0] };
+
+    vr::HmdMatrix34_t world;
+    for (int row = 0; row < 3; ++row)
+    {
+        world.m[row][0] = x[row];
+        world.m[row][1] = y[row];
+        world.m[row][2] = z[row];
+        world.m[row][3] = centre[row];
+    }
+
+    m_ScopeDevice = m_System->GetTrackedDeviceIndexForControllerRole(
+        m_LeftHanded ? vr::TrackedControllerRole_LeftHand : vr::TrackedControllerRole_RightHand);
+    if (m_ScopeDevice >= vr::k_unMaxTrackedDeviceCount || !m_Poses[m_ScopeDevice].bPoseIsValid)
+    {
+        m_ScopeDevice = vr::k_unTrackedDeviceIndexInvalid;
+        m_ScopeTransform = world;
+        return;
+    }
+    // The same place, seen from the controller.
+    const vr::HmdMatrix34_t &hand = m_Poses[m_ScopeDevice].mDeviceToAbsoluteTracking;
+    for (int row = 0; row < 3; ++row)
+        for (int column = 0; column < 4; ++column)
+        {
+            float sum = 0.0f;
+            for (int i = 0; i < 3; ++i)
+                sum += hand.m[i][row] * (world.m[i][column] - (column == 3 ? hand.m[i][3] : 0.0f));
+            m_ScopeTransform.m[row][column] = sum;
+        }
+}
+
+void VR::ShowZoom()
+{
+    if (!m_ZoomDrawn || !Zooming())
+        return HideZoom();
+
+    if (m_ZoomHandle == vr::k_ulOverlayHandleInvalid)
+    {
+        if (m_Overlay->CreateOverlay("ZoomOverlayKey", "ZoomOverlay", &m_ZoomHandle) != vr::VROverlayError_None)
+        {
+            m_ZoomHandle = vr::k_ulOverlayHandleInvalid;
+            return;
+        }
+        m_Overlay->SetOverlayWidthInMeters(m_ZoomHandle, 0.24f);
+        m_Overlay->SetOverlaySortOrder(m_ZoomHandle, 2);      // above the aim dot
+    }
+
+    if (m_ScopeDevice == vr::k_unTrackedDeviceIndexInvalid)
+        m_Overlay->SetOverlayTransformAbsolute(m_ZoomHandle, vr::VRCompositor()->GetTrackingSpace(), &m_ScopeTransform);
+    else
+        m_Overlay->SetOverlayTransformTrackedDeviceRelative(m_ZoomHandle, m_ScopeDevice, &m_ScopeTransform);
+    m_Overlay->SetOverlayTexture(m_ZoomHandle, &m_VKScope.m_VRTexture);
+    m_Overlay->ShowOverlay(m_ZoomHandle);
 }
 
 void VR::HideHudPanel()
@@ -336,6 +564,7 @@ void VR::SubmitVRTextures()
 
         const QueueGuard queue(m_FastSubmit);
         HideHudPanel();
+        HideZoom();
         if (m_VrMenu != GameMenu::Main && !vr::VROverlay()->IsOverlayVisible(m_MainMenuHandle))
             RepositionOverlays();
 
@@ -393,6 +622,8 @@ void VR::SubmitVRTextures()
     vr::VRCompositor()->Submit(vr::Eye_Right, &m_VKRightEye.m_VRTexture, &(m_TextureBounds)[1], vr::Submit_Default);
     ShowHudPanel();
     m_HudCaptured = false;
+    ShowZoom();
+    m_ZoomDrawn = false;
 
     m_RenderedNewFrame = false;
 }
@@ -701,7 +932,7 @@ void VR::ProcessMenuInput()
 // and mouse are not overruled every frame.
 void VR::HoldCommand(HeldButton button, bool down)
 {
-    static const char *const kNames[Held_Count] = { "attack", "attack2", "jump", "duck", "use", "reload" };
+    static const char *const kNames[Held_Count] = { "attack", "attack2", "jump", "duck", "use", "reload", "zoom" };
     const unsigned int bit = 1u << button;
     if (down == ((m_HeldCommands & bit) != 0))
         return;
@@ -727,6 +958,7 @@ const char *VR::HintButton(const std::string &command)
     else if (name == "reload") action = m_LeftHanded ? m_ActionPrimaryAttack : m_ActionReload;
     else if (name == "duck") action = m_LeftHanded ? m_ActionSecondaryAttack : m_ActionCrouch;
     else if (name == "use") action = m_ActionUse;
+    else if (name == "zoom") action = m_ActionFlashlight;
     else if (name == "jump") action = m_ActionJump;
     else if (name == "forward" || name == "back" || name == "moveleft" || name == "moveright") action = m_ActionWalk;
 
@@ -1027,10 +1259,8 @@ void VR::ProcessInput()
         ResetPosition();
     }
 
-    if (PressedDigitalAction(m_ActionFlashlight, true))
-    {
-        m_Game->ClientCmd_Unrestricted("impulse 100");
-    }
+    // Portal 2 has no flashlight, so its button zooms. +zoom also completes the game's lesson about zooming.
+    HoldCommand(Held_Zoom, PressedDigitalAction(m_ActionFlashlight));
 
     if (PressedDigitalAction(m_Spray, true))
     {
@@ -1543,6 +1773,8 @@ void VR::TraceGun(const Ray_t &ray, void *localPlayer, void *held, CGameTrace &t
 
 QAngle TransformAnglesToWorldSpace(const QAngle& angles, const matrix3x4_t& parentMatrix);
 
+void AngleMatrix(const QAngle& angles, matrix3x4_t& matrix);
+
 void VR::UpdateHeldObject(void *localPlayer)
 {
     void *held = Hooks::GetHeldObject ? Hooks::GetHeldObject(localPlayer) : nullptr;
@@ -1592,7 +1824,10 @@ void VR::UpdateHeldObject(void *localPlayer)
 
     m_HeldDrawAt = at;
     m_HeldDrawTurned = Hooks::m_CarryAimed;
-    m_HeldDrawAngles = pointing;
+    // Turned with the hand, on the side the game holds it.
+    matrix3x4_t handMatrix;
+    AngleMatrix(pointing, handMatrix);
+    m_HeldDrawAngles = TransformAnglesToWorldSpace(QAngle(0, Hooks::m_CarryYaw, 0), handMatrix);
     if (m_HeldPortalValid)
     {
         m_HeldFarAt = m_HeldPortal * at;
@@ -2366,7 +2601,7 @@ void VR::UpdateWallFade()
         const vr::HmdMatrix34_t inFront = { 1, 0, 0, 0,   0, 1, 0, 0,   0, 0, 1, -0.5f };
         m_Overlay->SetOverlayTransformTrackedDeviceRelative(m_WallFadeHandle, vr::k_unTrackedDeviceIndex_Hmd, &inFront);
         m_Overlay->SetOverlayWidthInMeters(m_WallFadeHandle, 4.0f);
-        m_Overlay->SetOverlaySortOrder(m_WallFadeHandle, 2);
+        m_Overlay->SetOverlaySortOrder(m_WallFadeHandle, 3);
         m_Overlay->SetOverlayRaw(m_WallFadeHandle, black.data(), 4, 4, 4);
     }
     m_Overlay->SetOverlayAlpha(m_WallFadeHandle, alpha);
@@ -2442,7 +2677,7 @@ void VR::UpdateAim(void *localPlayer)
         portalPlayer->m_PointLaser->StopEmission(false, true, false);
         portalPlayer->m_PointLaser = NULL;
     }
-
+    m_AimBeam = portalPlayer->m_PointLaser;
 }
 
 void VR::HideAimDot()

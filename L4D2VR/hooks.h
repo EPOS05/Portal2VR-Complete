@@ -24,6 +24,10 @@ class bf_write;
 class bf_read;
 
 
+// CClientShadowMgr::ComputeShadowDepthTextures and ::UnlockAllShadowDepthTextures
+typedef void(__thiscall *tComputeShadows)(void *thisptr, const CViewSetup &view);
+typedef void(__thiscall *tUnlockShadows)(void *thisptr);
+
 template <typename T>
 struct Hook {
 	T fOriginal;
@@ -179,6 +183,14 @@ public:
 	static inline Hook<tPopRenderTargetAndViewport> hkPopRenderTargetAndViewport;
 	static inline Hook<tVgui_Paint> hkVgui_Paint;
 	static inline Hook<tRumbleEffect> hkRumbleEffect;
+	static inline Hook<tComputeShadows> hkComputeShadows;
+	static inline Hook<tUnlockShadows> hkUnlockShadows;
+	static void __fastcall dComputeShadows(void *ecx, void *edx, const CViewSetup &view);
+	static void __fastcall dUnlockShadows(void *ecx, void *edx);
+	typedef int(__cdecl *tCurrentViewID)();
+	static inline Hook<tCurrentViewID> hkCurrentViewID;
+	static int __cdecl dCurrentViewID();
+	static void initGlowViews();
 	static void __fastcall dRumbleEffect(void *ecx, void *edx, int userID, int effect, int data, int flags);
 	static inline Hook<tIsSplitScreen> hkIsSplitScreen;
 	static inline Hook<tPrePushRenderTarget> hkPrePushRenderTarget;
@@ -293,6 +305,7 @@ public:
 	static inline std::atomic<float> m_CarryRadius{ 0.0f };
 	static inline std::atomic<unsigned long> m_CarryTick{ 0 };
 	static inline std::atomic<bool> m_CarryAimed{ false };
+	static inline std::atomic<float> m_CarryYaw{ 0.0f };	// how far such an object is turned from the hand
 	static inline std::atomic<const void *> m_CarriedServer{ nullptr };	// only ever compared
 	static inline Hook<tUpdateControlPoint> hkUpdateControlPoint;
 	typedef int(__thiscall *tDrawEffect)(void *, int, const void *);
@@ -303,12 +316,17 @@ public:
 	static int __cdecl dViewModelDepth();
 	static void DrawExitCopy();
 	static inline bool m_DrawingCopy = false;
+	static inline bool m_DrawingZoom = false;
 	static inline bool m_GunDrawn = false;	// the game drew the gun, so it wants it seen
 	static inline float m_CopyNear = 6.0f;	// near plane of the eye being drawn
 	typedef HRESULT(__stdcall *tSetRenderState)(IDirect3DDevice9 *, D3DRENDERSTATETYPE, DWORD);
 	static inline Hook<tSetRenderState> hkSetRenderState;
 	static HRESULT __stdcall dSetRenderState(IDirect3DDevice9 *device, D3DRENDERSTATETYPE state, DWORD value);
 	static IDirect3DDevice9 *ForceDepthTest(bool force);
+	typedef HRESULT(__stdcall *tClear)(IDirect3DDevice9 *, DWORD, const D3DRECT *, DWORD, D3DCOLOR, float, DWORD);
+	static inline Hook<tClear> hkClear;
+	static HRESULT __stdcall dClear(IDirect3DDevice9 *device, DWORD count, const D3DRECT *rects, DWORD flags, D3DCOLOR color, float z, DWORD stencil);
+	static void HookClear();
 	static inline bool m_ForceDepth = false;
 	static inline DWORD m_WantedZEnable = 0, m_WantedZFunc = 0;	// what the game asked for meanwhile
 	static inline Hook<tGetAttachment> hkGetAttachment;
