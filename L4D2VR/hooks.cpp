@@ -16,6 +16,8 @@
 
 QAngle TransformAnglesToWorldSpace(const QAngle &angles, const matrix3x4_t &parentMatrix);	// vr.cpp
 void ConcatTransforms(const matrix3x4_t &in1, const matrix3x4_t &in2, matrix3x4_t &out);	// vr.cpp
+void AngleMatrix(const QAngle &angles, matrix3x4_t &matrix);	// vr.cpp
+void AngleMatrix(const QAngle &angles, matrix3x4_t &matrix);	// vr.cpp
 
 Hooks::Hooks(Game *game)
 {
@@ -242,9 +244,6 @@ const char *__fastcall Hooks::dLocatorKeyIcon(void *ecx, void *edx, char *iconNa
 		binding = strchr(binding, ';') + 1;
 
 	const std::string command(binding, strcspn(binding, ";"));
-	static std::string lastLogged;
-	if (command != lastLogged)
-		modLog("mod", "Hint for '" + (lastLogged = command) + "'");
 	const char *button = m_VR->HintButton(command);
 	if (!button)
 		return key;
@@ -1371,10 +1370,6 @@ void Hooks::dDrawModelExecute(void *ecx, void *edx, void *renderContext, void *s
 		{
 			const Vector apart = info.origin - carriedAt;
 			const float squared = apart.x * apart.x + apart.y * apart.y + apart.z * apart.z;
-			// Noted once per model in the log, in case a part is still left behind.
-			static std::set<std::string> noted;
-			if (name && squared < 40.0f * 40.0f && noted.size() < 30 && noted.insert(name).second)
-				modLog("mod", "Near the carried object: " + std::string(name) + ", " + std::to_string(sqrtf(squared)));
 			if (squared < 1.0f)     // sits exactly on it, so it belongs to it
 			{
 				ModelRenderInfo_t base = info;
@@ -1731,7 +1726,7 @@ static thread_local const uint8_t *s_Carried = nullptr;
 static thread_local bool s_CarriedIsAimed = false;
 
 // Where the carrying player's hand is and where it points. False when the game's own carry logic should be left
-// alone: not a VR player, or the hand is past a portal.
+// alone: not a VR player. Your own hand may be past a portal's surface; dSetCarryTarget handles that.
 bool Hooks::CarryHand(void *pPlayer, Vector &position, QAngle &angles)
 {
 	const int index = EntityIndex(pPlayer);
@@ -1740,10 +1735,9 @@ bool Hooks::CarryHand(void *pPlayer, Vector &position, QAngle &angles)
 
 	if (index == m_Game->m_EngineClient->GetLocalPlayer())
 	{
-		VMatrix unused;
 		position = m_VR->GetRightControllerAbsPos();
 		angles = m_VR->GetRightControllerAbsAngle();
-		return !m_VR->PortalBetween(position, unused);
+		return true;
 	}
 
 	const auto &vrPlayer = m_Game->m_PlayersVRInfo[index];
@@ -1808,7 +1802,10 @@ void __fastcall Hooks::dSetCarryTarget(void *ecx, void *edx, const Vector *posit
 		if (portalObject != s_Carried)
 			portalObject = nullptr;
 		VMatrix found;
-		const bool reaches = s_Carried && m_VR->PortalBetween(inHand, found, m_VR->m_HeldEntity);
+		// The object's front reaches the portal before its centre does, and your whole hand can be inside it.
+		const Vector front(inHand.x + forward.x * radius, inHand.y + forward.y * radius, inHand.z + forward.z * radius);
+		const bool reaches = s_Carried
+			&& (m_VR->PortalBetween(hand, found, m_VR->m_HeldEntity) || m_VR->PortalBetween(front, found, m_VR->m_HeldEntity));
 		if (reaches)
 		{
 			portal = found;
@@ -1835,13 +1832,36 @@ void __fastcall Hooks::dSetCarryTarget(void *ecx, void *edx, const Vector *posit
 		if (beyond || reaches || ahead || squaredTo(inHand) < 100.0f * 100.0f)
 		{
 			target = beyond ? farSide : inHand;
+			// How the object sits in your hand, remembered while no portal is involved. With one, the game's own angle
+			// can already have been turned through it, and turning it again made the object roll against your wrist.
+			const int player = EntityIndex(s_Carrier);
+			struct Grip { const uint8_t *object; QAngle angles; };
+			static thread_local Grip grips[65] = {};
+			if (s_Carried && player > 0 && player < 65)
+			{
+				Grip &grip = grips[player];
+				matrix3x4_t handMatrix;
+				AngleMatrix(pointing, handMatrix);
+				if (!reaches && !beyond)
+				{
+					// A rotation is undone by its transpose.
+					matrix3x4_t back = handMatrix;
+					for (int row = 0; row < 3; ++row)
+						for (int column = 0; column < 3; ++column)
+							back[row][column] = handMatrix[column][row];
+					grip.object = s_Carried;
+					grip.angles = TransformAnglesToWorldSpace(facing, back);
+				}
+				else if (grip.object == s_Carried)
+					facing = TransformAnglesToWorldSpace(grip.angles, handMatrix);
+			}
 			if (beyond)
 				facing = TransformAnglesToWorldSpace(facing, portal.As3x4());
 
 			// A redirection cube sends the laser exactly where the hand points.
 			if (s_CarriedIsAimed)
 			{
-				facing = QAngle(pointing.x, pointing.y, 0.0f);
+				facing = pointing;
 				if (beyond)
 					facing = TransformAnglesToWorldSpace(facing, portal.As3x4());
 			}
@@ -1853,15 +1873,6 @@ void __fastcall Hooks::dSetCarryTarget(void *ecx, void *edx, const Vector *posit
 				m_CarryAimed = s_CarriedIsAimed;
 				m_CarriedServer = s_Carried;
 				m_CarryTick = GetTickCount();
-			}
-
-			static const uint8_t *logged = nullptr;
-			if (s_Carried && s_Carried != logged)
-			{
-				logged = s_Carried;
-				modLog("mod", "Carrying: radius " + std::to_string(radius) + ", game distance "
-					+ std::to_string(distance) + ", held at " + std::to_string(held)
-					+ (s_CarriedIsAimed ? ", aimed by hand" : ""));
 			}
 		}
 	}

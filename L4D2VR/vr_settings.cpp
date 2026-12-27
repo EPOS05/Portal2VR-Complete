@@ -141,6 +141,7 @@ public:
         f("HapticStrength", vr->m_HapticStrength);
         f("HeldObjectGap", vr->m_HeldObjectGap);
         b("PhysicalCrouch", vr->m_PhysicalCrouch);
+        f("CrouchDepth", vr->m_CrouchDepth);
         b("FastSubmit", vr->m_FastSubmit);
         b("ApplyPitchAndRollPortalRotationOffset", vr->m_ApplyPitchAndRollPortalRotationOffset);
         f("VignetteWalking", vr->m_VignetteWalking);

@@ -822,13 +822,6 @@ void VR::OnGameRumble(const void *table, int effect, int data, int flags)
     const std::lock_guard<std::mutex> lock(m_RumbleLock);
     m_RumbleTable = static_cast<const uint8_t *>(table);
 
-    static bool logged[kRumbleEffects] = {};
-    if (!logged[effect])
-    {
-        logged[effect] = true;
-        modLog("mod", "Game rumble: effect " + std::to_string(effect) + ", flags " + std::to_string(flags));
-    }
-
     RumbleChannel *same = nullptr, *target = &m_Rumble[0];
     for (RumbleChannel &channel : m_Rumble)
     {
@@ -1577,12 +1570,11 @@ void VR::UpdateHeldObject(void *localPlayer)
     QAngle::AngleVectors(pointing, &forward, &right, &up);
     Vector at = hand + forward * Hooks::m_CarryDistance.load();
 
-    VMatrix unused;
-    if (PortalBetween(hand, unused))
-        return;
-
+    // The object's front reaches a portal before its centre does, and your whole hand can be inside one. Same test as
+    // the carry code (dSetCarryTarget).
     VMatrix portal;
-    m_HeldReachesPortal = PortalBetween(at, portal, held);
+    m_HeldReachesPortal = PortalBetween(hand, portal, held)
+        || PortalBetween(at + forward * Hooks::m_CarryRadius.load(), portal, held);
     if (m_HeldReachesPortal)
     {
         m_HeldPortal = portal;
@@ -1600,7 +1592,7 @@ void VR::UpdateHeldObject(void *localPlayer)
 
     m_HeldDrawAt = at;
     m_HeldDrawTurned = Hooks::m_CarryAimed;
-    m_HeldDrawAngles = QAngle(pointing.x, pointing.y, 0.0f);
+    m_HeldDrawAngles = pointing;
     if (m_HeldPortalValid)
     {
         m_HeldFarAt = m_HeldPortal * at;

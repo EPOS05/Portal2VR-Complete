@@ -108,6 +108,7 @@ SettingsPanel::SettingsPanel(SettingsHost* host) : host_(host)
             number("CrosshairSize", "Aim dot size", "Size of the dot when the aim indicator is set to Dot.", 1.0, 0.1, 5.0, 0.1, 1),
             number("HapticStrength", "Vibration", "How strongly the controllers buzz. 0 is off.", 1.0, 0, 1, 0.1, 1),
             toggle("PhysicalCrouch", "Physical crouch", "Duck in real life to duck in the game.", true),
+            number("CrouchDepth", "Crouch depth", "How far you have to duck in real life before you duck in the game.", 0.35, 0.15, 0.8, 0.05, 2, " m"),
         } },
         { "WEAPON", {
             number("ViewmodelPosCustomOffsetX", "Gun position X", "Nudge the portal gun in your hand.", 0, -10, 10, 0.1, 1),

@@ -11,6 +11,9 @@ Portal 2 VR Complete picks up where [Gistix/portal2vr](https://github.com/Gistix
 | Room-scale | Reworked: walk in your room with wall collision |
 | Portals | Peek, shoot and walk through them with your own movement |
 | Aiming | Portal gun fitted to your hand, laser or aim dot, the gun stops at walls |
+| Cubes and objects | Stay at your hand and turn with it, also through portals |
+| Feel | Controller vibration that follows the game, and you can duck for real |
+| Text | Subtitles and hints in front of you, with your controller's buttons in the hints |
 | Menus | VR main menu and pause menu in Portal 2's style, with its menu video, sounds and tile transition, and VR settings in them |
 | Comfort | Turning and comfort vignettes, steady gun |
 | Setup | A launcher that installs, updates, switches off and removes the mod |
@@ -45,9 +48,9 @@ Portal 2.
 <p align="center"><img src="imgs/pause-menu.jpg" width="800" alt="The VR pause menu and its load game screen"></p>
 
 **VR SETTINGS** is part of both, so you can change comfort, controls, weapon and visual
-options without leaving the game. Four of its five pages are shown here.
+options without leaving the game. These are its five pages.
 
-<p align="center"><img src="imgs/vr-settings.jpg" width="800" alt="The four pages of the in-game VR SETTINGS panel"></p>
+<p align="center"><img src="imgs/vr-settings.jpg" width="800" alt="The five pages of the in-game VR SETTINGS panel"></p>
 
 ## Things that work
 * Singleplayer
@@ -56,7 +59,9 @@ options without leaving the game. Four of its five pages are shown here.
 * Portal gun sits in your hand out of the box, with offsets to fine-tune it
 * Laser pointer or aim dot that shows where your portal will land
 * The gun in your hand stops at walls instead of going through them
-* Carried objects turn with your hand, not your head, so you can aim a redirection cube's laser
+* Carried objects turn with your hand, not your head, so you can aim a redirection cube's laser (it rolls
+  with your wrist too)
+* Reaching through a portal while carrying something, with the object staying attached to your hand on the other side
 * Carried objects are drawn right at your hand, without trailing behind or stuttering when you move
   (single player and hosting)
 * Room-scale walking with wall collision (the view fades to black if you look into a wall)
@@ -76,7 +81,8 @@ options without leaving the game. Four of its five pages are shown here.
 
 ## Things that need fixing
 * Portal 2's other screens (co-op, community test chambers, options, add-ons) are still flat; the VR menus open them
-* CPU is underutilized
+* CPU is underutilized: the game has to run with multicore rendering off (`+mat_queue_mode 0`). `FastSubmit` wins back
+  some frame rate, but doesn't spread the work over more cores
 
 ## How to use
 1. Download **[Portal2VRComplete.zip](https://github.com/EPOS05/Portal2VR-Complete/releases/latest/download/Portal2VRComplete.zip)** and unzip it anywhere.
@@ -115,7 +121,8 @@ ceiling portal has to be within reach of your head. Shooting through is the easi
 
 A portal does not stop you from walking into your real walls, so clear enough space first.
 
-These options are in `VR/config.txt`:
+## Options in VR/config.txt
+All of these are also in VR settings.
 
 | Option | What it does |
 |---|---|
@@ -173,8 +180,8 @@ you after a moment.
 
 On Portal 2's own menus a small tab sits next to them: **VR MENU** takes you back to the VR menu. The settings cover
 turning, positional tracking, comfort vignettes and menu distance, controls (left-handed, aim indicator and dot size, room-scale walking and
-portals), portal gun offsets and collision, and visuals (world scale, IPD, anti-aliasing, desktop mirror, tilt through
-portals, VR menus on/off). The GAME page shows Portal 2's own captions, portal funneling, game hints and volume settings as
+portals, vibration, physical crouch and its depth), portal gun offsets, collision and held object distance, and visuals (world scale,
+IPD, anti-aliasing, desktop mirror, tilt through portals, fast frames, VR menus on/off). The GAME page shows Portal 2's own captions, portal funneling, game hints and volume settings as
 they are now, and changes them in the game. Changes apply immediately, except menu distance, anti-aliasing and VR menus, and are saved to
 `VR/config.txt` (comments and unknown options are kept). You can still edit that file by hand.
 
