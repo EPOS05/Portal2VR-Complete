@@ -1,4 +1,4 @@
-<h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="imgs/2_no_lines.png"><img src="imgs/banner-light.png" width="600" alt="Portal 2 VR Complete"></picture></h1>
+<h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="imgs/banner-dark.png"><img src="imgs/banner-light.png" width="600" alt="Portal 2 VR Complete"></picture></h1>
 
 <p align="center"><b>Portal 2 VR Complete: a continuation of the Portal 2 VR mod that greatly improves on the original, with its own launcher, all in one.</b></p>
 
