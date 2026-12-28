@@ -102,14 +102,12 @@ Singleplayer and Workshop content work.
 
 ## Known issues and plans
 **Known issues**
-* Portal 2's other screens (co-op, community test chambers, options, add-ons) are still flat; the VR menus open them
-* The CPU is underused: the game has to run with multicore rendering off (`+mat_queue_mode 0`)
 * Halfway through a portal, looking sideways, the gun and the portal's glow can vanish in one eye for a moment
-* The portal gun model is open underneath
+* Built on an older DXVK (1.10.1, the graphics layer); moving to a newer one is a possible upgrade
 
 **Planned**
-* A newer DXVK (the graphics layer), which may reduce stutters
-* A new portal gun model
+* VR versions of Portal 2's other screens (co-op, community test chambers, options, add-ons), which are still flat
+* A new portal gun model (the current one is open underneath)
 
 ## The VR menus
 **The VR menus** take the place of Portal 2's main menu and pause screen. They hang within easy reach in front of you and use
