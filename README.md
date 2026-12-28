@@ -1,27 +1,24 @@
 <p align="center"><img src="imgs/icon.png" width="128" alt="Portal 2 VR Complete icon"></p>
 
-# Portal 2 VR Complete
+<h1 align="center">Portal 2 VR Complete</h1>
 
-**A continuation of the Portal 2 VR mod that greatly improves on the original, with its own launcher, all in one.**
+<p align="center"><b>Portal 2 in VR with motion controllers: a continuation of the Portal 2 VR mod, with its own launcher, all in one.</b></p>
 
-Portal 2 VR Complete picks up where [Gistix/portal2vr](https://github.com/Gistix/portal2vr) left off.
+<p align="center">
+<a href="https://github.com/EPOS05/Portal2VR-Complete/releases/latest/download/Portal2VRComplete.zip"><b>Download</b></a> ·
+<a href="#quick-start">Quick start</a> ·
+<a href="#controls">Controls</a> ·
+<a href="#features">Features</a> ·
+<a href="#known-issues-and-plans">Known issues and plans</a> ·
+<a href="#troubleshooting">Troubleshooting</a> ·
+<a href="#credits">Credits</a>
+</p>
 
-| Compared with the original | What you get here |
-|---|---|
-| Room-scale | Reworked: walk in your room with wall collision |
-| Portals | Peek, shoot and walk through them with your own movement |
-| Aiming | Portal gun fitted to your hand, laser or aim dot, the gun stops at walls |
-| Cubes and objects | Stay at your hand and turn with it, also through portals |
-| Feel | Controller vibration that follows the game, and you can duck for real |
-| Text | Subtitles and hints in front of you, with your controller's buttons in the hints |
-| Menus | VR main menu and pause menu in Portal 2's style, with its menu video, sounds and tile transition, and VR settings in them |
-| Comfort | Turning and comfort vignettes, steady gun |
-| Setup | A launcher that installs, updates, switches off and removes the mod |
+<p align="center"><img src="imgs/main-menu.jpg" width="800" alt="The VR main menu over Portal 2's menu video"></p>
 
-Several of these build on other community projects, listed in [Credits](#credits).
-
-Play Portal 2 in VR with a headset and motion controllers (SteamVR / OpenVR). This repository holds everything in one
-place: the **mod** (C++), the **launcher** that installs and starts it (Python), and the **files the launcher installs**.
+Portal 2 VR Complete picks up where [Gistix/portal2vr](https://github.com/Gistix/portal2vr) left off. It works with any
+SteamVR / OpenVR headset with motion controllers. Several of its features build on other community projects, listed in
+[Credits](#credits).
 
 > This game contains flashing lights and fast motion sequences.
 >
@@ -30,70 +27,17 @@ place: the **mod** (C++), the **launcher** that installs and starts it (Python),
 
 [![Portal 2 VR Mod First 20 Minutes (YouTube)](https://img.youtube.com/vi/nQZ601kEDFI/0.jpg)](https://www.youtube.com/watch?v=nQZ601kEDFI)
 
-## The launcher and the in-game VR menu
-**The launcher** installs the mod, keeps it up to date and starts Portal 2 in VR. Launcher and mod versions are shown at the top.
-
-<p align="center"><img src="imgs/launcher.png" width="480" alt="The Portal 2 VR Complete launcher"></p>
-
-**ADVANCED** and **REMOVE VR MOD** open inside the same window, with tiles turning between the screens. Press CANCEL or
-Escape to go back.
-
-**The VR menus** take the place of Portal 2's main menu and pause screen. They hang within easy reach in front of you and use
-the game's own menu sounds. Behind the main menu plays the same video as on the flat screen, so it fits the music, and while
-you pause the level stays around you. Going from the main menu to another screen and back, tiles turn over as they do in
-Portal 2.
-
-<p align="center"><img src="imgs/main-menu.jpg" width="800" alt="The VR main menu over Portal 2's menu video"></p>
-
-<p align="center"><img src="imgs/pause-menu.jpg" width="800" alt="The VR pause menu and its load game screen"></p>
-
-**VR SETTINGS** is part of both, so you can change comfort, controls, weapon and visual
-options without leaving the game. These are its five pages.
-
-<p align="center"><img src="imgs/vr-settings.jpg" width="800" alt="The five pages of the in-game VR SETTINGS panel"></p>
-
-## Things that work
-* Singleplayer
-* 6DoF VR view
-* Motion controls for the portal gun and grabbable objects
-* Portal gun sits in your hand out of the box, with offsets to fine-tune it
-* Laser pointer or aim dot that shows where your portal will land
-* The gun in your hand stops at walls instead of going through them
-* Carried objects turn with your hand, not your head, so you can aim a redirection cube's laser (it rolls
-  with your wrist too)
-* Reaching through a portal while carrying something, with the object staying attached to your hand on the other side
-* Carried objects are drawn right at your hand, without trailing behind or stuttering when you move
-  (single player and hosting)
-* Room-scale walking with wall collision (the view fades to black if you look into a wall)
-* Controller vibration from the game's own patterns, plus pulses for shots, portal travel, picking up and dropping, and landing, and taps in the VR menus
-* Physical crouch: duck in real life to duck in the game
-* Left-handed mode moves the portal buttons to the left trigger and grip
-* Co-op gesture: press `X` to wave
-* Subtitles and hints on a panel in front of you, with hints naming your controller buttons instead of keys
-* A GAME page in VR settings for captions, portal funneling, game hints and volume, showing Portal 2's own current values
-* Use picks up and presses what the portal gun points at
-* Snap turning by default (smooth turning can be chosen in VR settings)
-* Peeking, shooting and walking through portals with your own movement, including floor and ceiling portals
-  (the view turns with the exit portal)
-* With your head through a portal, you can look back and see your body standing where you really are
-* Workshop content
-* VR main and pause menus with new game, save, load and VR settings (see below)
-
-## Things that need fixing
-* Portal 2's other screens (co-op, community test chambers, options, add-ons) are still flat; the VR menus open them
-* CPU is underutilized: the game has to run with multicore rendering off (`+mat_queue_mode 0`). `FastSubmit` wins back
-  some frame rate, but doesn't spread the work over more cores
-
-## How to use
+## Quick start
 1. Download **[Portal2VRComplete.zip](https://github.com/EPOS05/Portal2VR-Complete/releases/latest/download/Portal2VRComplete.zip)** and unzip it anywhere.
 2. Run `portal2_vr_complete.exe` and press **INSTALL VR MOD**. If it can't find Portal 2, press **BROWSE** and pick the folder first.
 3. Connect your headset and press **PLAY IN VR**.
-4. To recenter the camera height, press down on the left stick.
+4. To recenter, press the left stick in.
 
-**Playing without VR:** set **VR mod switch** to **Disabled**, then start Portal 2 from Steam as usual.
+<p align="center"><img src="imgs/launcher.png" width="480" alt="The Portal 2 VR Complete launcher"></p>
 
-**Updating:** when there is something newer, press **UPDATE**. The launcher updates only what changed (mod, launcher or both),
-keeps your settings and backups, reinstalls the mod if it was installed, and restarts itself if the launcher changed.
+* **Playing without VR:** set **VR mod switch** to **Disabled**, then start Portal 2 from Steam as usual.
+* **Updating:** when there is something newer, press **UPDATE**. The launcher updates only what changed (mod, launcher or
+  both), keeps your settings and backups, reinstalls the mod if it was installed, and restarts itself if the launcher changed.
 
 <details>
 <summary>Manual install (without the launcher)</summary>
@@ -104,44 +48,84 @@ keeps your settings and backups, reinstalls the mod if it was installed, and res
    ```
    -insecure -window -novid +mat_motion_blur_percent_of_screen_max 0 +mat_queue_mode 0 +mat_vsync 0 +mat_antialias 0 +mat_grain_scale_override 0 -width 1280 -height 720
    ```
-3. Load into a chapter. Recentering works the same as above.
+3. Load into a chapter.
 </details>
 
-## Room-scale and portals
-Walk around your room to move in the game. At a portal:
+## Controls
+The default bindings on Touch-style controllers, with Index where it differs. SteamVR's binding screen can change them.
 
-* **Peek:** move your head a little way into the portal to look around on the other side.
-* **Shoot through:** reach the portal gun through and fire. Your head can stay behind, and you see the gun come out of
-  the other portal, with its laser and lights.
-  Walls in front of that portal hide the parts of the gun you couldn't see.
-* **Walk through:** keep stepping forward and your body follows. Stepping over a floor portal drops you in.
-
-Peeking into a floor portal means getting your head below the game's floor, which your real floor mostly prevents, and a
-ceiling portal has to be within reach of your head. Shooting through is the easier option there.
-
-A portal does not stop you from walking into your real walls, so clear enough space first.
-
-## Options in VR/config.txt
-All of these are also in VR settings.
-
-| Option | What it does |
+| To | Do this |
 |---|---|
-| `RoomScale` | Walking in your room moves you (needs 6DOF) |
-| `RoomScalePortals` | Walk, peek and shoot through portals. Set to `false` if it misbehaves |
-| `AimMode` | `0` = none, `1` = dot where the shot lands, `2` = laser |
-| `HapticStrength` | Controller vibration, `0` (off) to `1` |
-| `HeldObjectGap` | How far from your hand carried objects sit (`-12` closer to `40` further, default `20`) |
-| `PhysicalCrouch` | Duck in real life to duck in the game (on by default; recentre while standing) |
-| `CrouchDepth` | How far down counts as ducking, in metres (`0.35` by default) |
-| `FastSubmit` | Don't wait for the GPU each frame, for a higher frame rate (on by default) |
-| `CrosshairSize` | Size of the aim dot. A `VR/crosshair.png` with a transparent background replaces the dot |
-| `GunCollision` | Walls stop the gun in your hand; its laser and shots move with it (on by default) |
-| `PauseMenuVR` | The VR main and pause menus instead of Portal 2's (on by default) |
-| `MenuDistance` | How far away the VR menu is, in metres (`1.3` by default, `0.8` to `2.5`) |
-| `ApplyPitchAndRollPortalRotationOffset` | After going through, tilt the view with the exit portal and then level out |
-| `ViewmodelPosCustomOffsetX`, `Y`, `Z` | Nudge the portal gun's position. `0.0` is the built-in position |
+| Walk, turn | Left stick, right stick (or walk and turn in your room) |
+| Blue portal, orange portal | Right trigger, right grip (left ones in left-handed mode) |
+| Jump | `A` |
+| Use, pick up | `B` |
+| Crouch | Left grip, or duck in real life |
+| Zoom | Hold the right stick in |
+| Recenter | Press the left stick in |
+| Pause menu | `Y` (left `B` on Index) |
+| Wave (co-op) | `X` (left `A` on Index) |
 
-## VR menus and settings
+## Features
+### Room-scale and portals
+* Walk in your room to walk in the game, with wall collision (the view fades to black if you look into a wall)
+* Peek, shoot and walk through portals with your own movement, including floor and ceiling portals (the view turns with
+  the exit portal)
+* With your head through a portal, look back and see your body standing where you really are
+* Duck in real life to duck in the game
+
+### Portal gun and objects
+* The gun sits in your hand out of the box, with offsets to fine-tune it, and stops at walls
+* Laser pointer or aim dot that shows where your portal will land
+* Use picks up and presses what the gun points at
+* Carried objects stay at your hand, without trailing or stuttering (single player and hosting), also when you reach
+  through a portal
+* They turn with your hand, not your head; redirection cubes and cubes with legs roll with your wrist too
+* Zoom: hold the right stick in for a screen above the gun that magnifies where you aim about three times, also through
+  portals
+
+### Menus, text and feel
+* VR main menu and pause menu in Portal 2's style, with its menu video, sounds and tile transition
+* VR settings inside those menus, including a GAME page for Portal 2's captions, portal funneling, hints and volume
+* Subtitles and hints on a panel in front of you, with your controller's buttons in the hints instead of keys
+* Controller vibration from the game's own patterns, plus pulses for shots, portal travel, picking up, dropping and landing
+* Snap turning (smooth turning can be chosen), comfort vignettes, left-handed mode
+
+### Picture and performance
+* 6DoF VR view, anti-aliasing and world scale options
+* Flickering screens and signs show the same noise in both eyes
+* Glows stay lit at the edges of your view
+* Shadows from lights are computed once for both eyes, and the strips of each eye that are never shown are not drawn
+* `FastSubmit` doesn't make the game wait for the graphics card each frame
+
+Singleplayer and Workshop content work.
+
+## Known issues and plans
+**Known issues**
+* Portal 2's other screens (co-op, community test chambers, options, add-ons) are still flat; the VR menus open them
+* The CPU is underused: the game has to run with multicore rendering off (`+mat_queue_mode 0`)
+* Peeking halfway through a portal while looking sideways can make part of the wall or the portal's glow vanish or flash
+* The view can sink while riding some elevators
+* The portal gun model is open underneath
+
+**Planned**
+* A newer DXVK (the graphics layer), which may reduce stutters
+* A new portal gun model
+
+## The VR menus
+**The VR menus** take the place of Portal 2's main menu and pause screen. They hang within easy reach in front of you and use
+the game's own menu sounds. Behind the main menu plays the same video as on the flat screen, so it fits the music, and while
+you pause the level stays around you.
+
+<p align="center"><img src="imgs/pause-menu.jpg" width="800" alt="The VR pause menu and its load game screen"></p>
+
+**VR SETTINGS** is part of both, so you can change comfort, controls, weapon and visual options without leaving the game.
+
+<p align="center"><img src="imgs/vr-settings.jpg" width="800" alt="The five pages of the in-game VR SETTINGS panel"></p>
+
+<details>
+<summary><b>How the menus work</b></summary>
+
 Point either controller at a row and pull the trigger (`A` also works on the right hand). The menu button (`Y`, or the
 left `B` on Index) or `B` goes back one screen, and on the first screen closes the menu. The left stick switches between
 the settings tabs. The screen you are on is in the middle and help for the row you point at is on the right; for Load game
@@ -194,8 +178,78 @@ menu system it relies on.
 
 Source: [`L4D2VR/menu/`](L4D2VR/menu), [`L4D2VR/vr_settings.cpp`](L4D2VR/vr_settings.cpp) and
 [`L4D2VR/vgui_abi.cpp`](L4D2VR/vgui_abi.cpp).
+</details>
 
-## Repository layout
+## Room-scale and portals
+Walk around your room to move in the game. At a portal:
+
+* **Peek:** move your head a little way into the portal to look around on the other side.
+* **Shoot through:** reach the portal gun through and fire. Your head can stay behind, and you see the gun come out of
+  the other portal, with its laser and lights.
+  Walls in front of that portal hide the parts of the gun you couldn't see.
+* **Walk through:** keep stepping forward and your body follows. Stepping over a floor portal drops you in.
+
+Peeking into a floor portal means getting your head below the game's floor, which your real floor mostly prevents, and a
+ceiling portal has to be within reach of your head. Shooting through is the easier option there.
+
+A portal does not stop you from walking into your real walls, so clear enough space first.
+
+## Options
+<details>
+<summary><b>Options in VR/config.txt</b></summary>
+
+All of these are also in VR settings.
+
+| Option | What it does |
+|---|---|
+| `RoomScale` | Walking in your room moves you (needs 6DOF) |
+| `RoomScalePortals` | Walk, peek and shoot through portals. Set to `false` if it misbehaves |
+| `AimMode` | `0` = none, `1` = dot where the shot lands, `2` = laser |
+| `HapticStrength` | Controller vibration, `0` (off) to `1` |
+| `HeldObjectGap` | How far from your hand carried objects sit (`-12` closer to `40` further, default `20`) |
+| `PhysicalCrouch` | Duck in real life to duck in the game (on by default; recentre while standing) |
+| `CrouchDepth` | How far down counts as ducking, in metres (`0.35` by default) |
+| `FastSubmit` | Don't wait for the GPU each frame, for a higher frame rate (on by default) |
+| `CrosshairSize` | Size of the aim dot. A `VR/crosshair.png` with a transparent background replaces the dot |
+| `GunCollision` | Walls stop the gun in your hand; its laser and shots move with it (on by default) |
+| `PauseMenuVR` | The VR main and pause menus instead of Portal 2's (on by default) |
+| `MenuDistance` | How far away the VR menu is, in metres (`1.3` by default, `0.8` to `2.5`) |
+| `ApplyPitchAndRollPortalRotationOffset` | After going through, tilt the view with the exit portal and then level out |
+| `ViewmodelPosCustomOffsetX`, `Y`, `Z` | Nudge the portal gun's position. `0.0` is the built-in position |
+</details>
+
+## Troubleshooting
+If you have no audio:
+* Go to `steamapps\common\Portal 2\portal2_dlc3` and run `UpdateSoundCache.cmd`.
+
+If the game isn't loading in VR:
+* Try opening SteamVR before the game.
+* Disable SteamVR theater in [Steam settings](https://external-preview.redd.it/1WdLExouo_YKhTGT6C5GGrOjeWO7qNdIdDRvIRBhw-0.png?auto=webp&s=0d4447a9d954e1ec15b2c010cf50eeabd51f4197).
+
+If the game is stuttering, try:
+* Steam Settings -> Shader Pre-Caching -> Allow background processing of Vulkan shaders.
+
+If the game is crashing, try:
+* Lowering video settings.
+* Disabling all add-ons, then verifying integrity of game files.
+* Re-installing the game.
+
+## Log files
+| Log | Where | What is in it |
+|---|---|---|
+| `launcher.log` | the launcher's `data` folder | what the launcher did, warnings and errors |
+| `p2vr_mod.log` | the Portal 2 folder | the VR mod's warnings and errors |
+| `portal2_d3d9.log` | the Portal 2 folder | DXVK, the graphics layer (rewritten every game run) |
+
+## Uninstall
+1. In the launcher press **REMOVE VR MOD** (it removes the mod from your Portal 2 folder).
+2. Delete the launcher folder. Its settings, logs and downloaded files are all in there.
+
+## For developers
+<details>
+<summary><b>Repository layout and how the launcher works</b></summary>
+
+### Repository layout
 ```
 L4D2VR/      the mod (C++, Visual Studio). Building it copies d3d9.dll into modfiles/bin
   menu/      the in-game VR menus and settings panel (renderer, transition, config patcher, save list, tests)
@@ -205,7 +259,7 @@ launcher/    the Python launcher: installs / updates modfiles, switches the mod 
 dxvk/, thirdparty/   DXVK (our copy, see dxvk/CHANGES.md), MinHook (submodule), OpenVR
 ```
 
-## How the launcher works
+### How the launcher works
 * **Install / update / remove:** copies the files of `modfiles/` into the Portal 2 folder, verified by hash. `VR/config.txt` is
   never overwritten; new options are merged in.
 * **VR mod ON / OFF:** renames the mod's files to `*.vr_off` and back, so Portal 2 starts normally from Steam while it is off.
@@ -226,35 +280,10 @@ launcher/p2vr/installer.py    install / repair / uninstall / switch on+off
 launcher/p2vr/updater.py      GitHub release download, verification, staging
 launcher/p2vr/modconfig.py    comment-preserving config.txt editor
 ```
+</details>
 
-## Log files
-| Log | Where | What is in it |
-|---|---|---|
-| `launcher.log` | the launcher's `data` folder | what the launcher did, warnings and errors |
-| `p2vr_mod.log` | the Portal 2 folder | the VR mod's warnings and errors |
-| `portal2_d3d9.log` | the Portal 2 folder | DXVK, the graphics layer (rewritten every game run) |
-
-## Uninstall
-1. In the launcher press **REMOVE VR MOD** (it removes the mod from your Portal 2 folder).
-2. Delete the launcher folder. Its settings, logs and downloaded files are all in there.
-
-## Troubleshooting
-If you have no audio:
-* Go to `steamapps\common\Portal 2\portal2_dlc3` and run `UpdateSoundCache.cmd`.
-
-If the game isn't loading in VR:
-* Try opening SteamVR before the game.
-* Disable SteamVR theater in [Steam settings](https://external-preview.redd.it/1WdLExouo_YKhTGT6C5GGrOjeWO7qNdIdDRvIRBhw-0.png?auto=webp&s=0d4447a9d954e1ec15b2c010cf50eeabd51f4197).
-
-If the game is stuttering, try:
-* Steam Settings -> Shader Pre-Caching -> Allow background processing of Vulkan shaders.
-
-If the game is crashing, try:
-* Lowering video settings.
-* Disabling all add-ons, then verifying integrity of game files.
-* Re-installing the game.
-
-## Build
+<details>
+<summary><b>Building the mod and the launcher</b></summary>
 
 **Mod** (Windows, Visual Studio 2026 (platform toolset v145) with the "Desktop development with C++" workload)
 1. `git clone --recurse-submodules https://github.com/EPOS05/Portal2VR-Complete.git`
@@ -278,6 +307,7 @@ g++ -std=c++17 test_menu.cpp settings_panel.cpp save_list.cpp config_patch.cpp c
 
 > The `d3d9.dll` checked in under `modfiles/bin/` is a build output. Rebuild the mod before cutting a release so the DLL
 > matches the source.
+</details>
 
 ## License
 * The mod (`L4D2VR/`, `modfiles/`) is licensed under the **GNU GPL v3**, see [`COPYING`](COPYING).
@@ -300,6 +330,8 @@ Fan-made. Not affiliated with or endorsed by Valve. Portal and Portal 2 are trad
   [Barlow Condensed](https://github.com/jpt/barlow) font.
 * The VR menus follow the idea of [Portal 2 VR Enriched](https://github.com/oxenar7/portal2-vr-enriched) (oxenar7,
   GPL v3). The pause screen detection, menu sounds and save listing are adapted from its code.
+* Zoom, not drawing what is never shown, matching screen noise in both eyes and drawing shadows once for both eyes were first done by Portal 2
+  VR Enriched. Here they are written anew, using what its source showed about the game.
 * Launcher by EPOS05.
 * Room-scale collision movement and portal tilt options adapted from
   [Spencer0187/portal2vr-roomscale](https://github.com/Spencer0187/portal2vr-roomscale).
