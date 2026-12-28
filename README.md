@@ -101,6 +101,7 @@ A portal does not stop you from walking into your real walls, so clear enough sp
 
 #### Portal gun and objects
 * The gun sits in your hand out of the box, with offsets to fine-tune it, and stops at walls
+* Replaced portal gun model by SpiritedSpy (with help from Tilly)
 * Laser pointer or aim dot that shows where your portal will land
 * Use picks up and presses what the gun points at
 * Carried objects stay at your hand, without trailing or stuttering (single player and hosting), also when you reach
@@ -241,7 +242,6 @@ If the game is crashing, try:
 
 **Planned**
 * VR versions of Portal 2's other screens (co-op, community test chambers, options, add-ons), which are still flat
-* A new portal gun model (the current one is open underneath)
 
 ## Log files
 | Log | Where | What is in it |
@@ -351,6 +351,8 @@ Fan-made. Not affiliated with or endorsed by Valve. Portal and Portal 2 are trad
   [portal_reloaded_vr](https://github.com/stsichler/portal_reloaded_vr) (GPL v3), originally from Portal: Revolution VR.
 * Gun effect position fix from
   [BurntToast33/portal2vr_dxvk2.7.1](https://github.com/BurntToast33/portal2vr_dxvk2.7.1).
+* Portal gun model: [Portal 2 VR Viewmodel Extended](https://discord.com/channels/747967102895390741/1153205612956635196/1153558368347230291)
+  by **SpiritedSpy**, with help from **Tilly** (the "No Hands" version). The link is a Discord message.
 
 ## Support me
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/epos05)
