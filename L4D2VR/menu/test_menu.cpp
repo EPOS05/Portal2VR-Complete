@@ -36,9 +36,33 @@ static void click(menu::SettingsPanel& p, const menu::SettingsPanel::Hit& h)
 // Moves onto row `r` and pulls the trigger.
 static void clickRow(menu::SettingsPanel& p, int r)
 {
-    p.pointerMove(400, 176.f + r * 64 + 30);
+    p.pointerMove(400, (p.screen() == menu::SettingsPanel::Screen::Main ? 232.f : 176.f) + r * 64 + 30);
     p.pointerDown();
     p.pointerUp();
+}
+
+// The main menu's rows sit lower than the other screens' (the logo). Every row shown after going from one to the
+// other has to be redrawn in its new place, also the one that ends up under the pointer: left alone it keeps the old
+// screen's picture, and part of it shows below the lit bar.
+static void staleRowTests()
+{
+    using Panel = menu::SettingsPanel;
+    Host host;
+    host.list.push_back({ "save0", "The Cold Boot", "today" });
+    Panel p(&host);
+    p.openMainMenu();
+    p.update();
+    auto rowsInPlace = [&](float top) {
+        for (int i = 0; i < Panel::kMaxRows; ++i)
+            if (p.layer(Panel::kLayerRow0 + i).visible && p.layer(Panel::kLayerRow0 + i).y != top + i * 64) return false;
+        return true;
+    };
+    clickRow(p, 3);                                                     // VR settings
+    p.update();
+    CHECK(p.screen() == Panel::Screen::Settings && rowsInPlace(176));
+    CHECK(p.back());
+    p.update();
+    CHECK(p.screen() == Panel::Screen::Main && rowsInPlace(232));
 }
 
 static void pauseMenuTests()
@@ -468,6 +492,7 @@ int main()
         CHECK(q.layer(Panel::kLayerHotRow0 + 2).visible && !q.layer(Panel::kLayerHotRow0 + 1).visible);
     }
     saveListTests();
+    staleRowTests();
 
     // The panel is never bigger than the layers it has room for.
     CHECK(Panel::kLayerCount == 35);

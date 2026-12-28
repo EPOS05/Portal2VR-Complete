@@ -1,4 +1,5 @@
 #include "settings_panel.h"
+#include "logo_data.h"
 #include "font_data.h"
 #include <algorithm>
 #include <cmath>
@@ -33,7 +34,8 @@ const Color kBlueLight = rgb(120, 200, 236);
 constexpr float kTitleH = 92.f;                    // the white title tab on top of the panel
 constexpr float kPanelTop = 92.f, kPanelBottom = 692.f;
 constexpr float kTabsY = 106.f, kTabH = 52.f;
-constexpr float kRowsTop = 176.f, kRowH = 60.f, kRowStride = 64.f;
+constexpr float kRowsTop = 176.f, kMainRowsTop = 232.f;   // the main menu starts below the logo
+constexpr float kRowH = 60.f, kRowStride = 64.f;
 constexpr float kButtonsY = 708.f;
 constexpr float kPad = 34.f;
 constexpr float kInnerRight = SettingsPanel::kWidth - kPad - 14.f;
@@ -51,6 +53,20 @@ const Canvas& painted(int w, int h, int tabW, int tabH);        // further down
 
 Font& fontMedium() { static Font f(kBarlowRegular, kBarlowRegularSize); return f; }
 Font& fontBold()   { static Font f(kBarlowBold, kBarlowBoldSize); return f; }
+
+const Canvas& logo()
+{
+    static const Canvas picture = [] {
+        Canvas c(kLogoWidth, kLogoHeight);
+        int at = 0;
+        for (size_t i = 0; i + 4 < sizeof(kLogoRle); i += 5)
+            for (int n = 0; n < kLogoRle[i]; ++n, ++at)
+                c.set(at % kLogoWidth, at / kLogoWidth,
+                      Color{ kLogoRle[i + 1], kLogoRle[i + 2], kLogoRle[i + 3], kLogoRle[i + 4] });
+        return c;
+    }();
+    return picture;
+}
 
 std::string formatNumber(const Item& it, double v)
 {
@@ -187,7 +203,7 @@ void SettingsPanel::setPage(int index)
 void SettingsPanel::invalidate()
 {
     tabsDirty_ = hotTabsDirty_ = hintsDirty_ = hotBtnsDirty_ = previousDirty_ = true;
-    rowsDirty_ = hotRowsDirty_ = 0xFFFFFFFFu;
+    rowsDirty_ = hotRowsDirty_ = rowsStale_ = 0xFFFFFFFFu;
     for (int& d : hotRowDown_) d = -1;
     hotBtnDown_[0] = hotBtnDown_[1] = 0;
 }
@@ -394,6 +410,8 @@ int SettingsPanel::hoverId() const
     return hotRow();
 }
 
+float SettingsPanel::rowsTop() const { return screen_ == Screen::Main ? kMainRowsTop : kRowsTop; }
+
 void SettingsPanel::buildLayout()
 {
     hits_.clear();
@@ -409,7 +427,7 @@ void SettingsPanel::buildLayout()
     for (size_t i = 0; i < items.size(); ++i)
     {
         const Item& it = items[i];
-        const float top = kRowsTop + i * kRowStride;
+        const float top = rowsTop() + i * kRowStride;
         const float cy = top + kRowH / 2;
         switch (it.kind)
         {
@@ -467,16 +485,16 @@ void SettingsPanel::pointerMove(float x, float y)
     }
     else if (lit >= 0)
     {
-        const float top = kRowsTop + lit * kRowStride;
+        const float top = rowsTop() + lit * kRowStride;
         if (y >= top - kHold && y < top + kRowH + kHold)
             y = std::max(top, std::min(top + kRowH - 1, y));
     }
     int h = hitAt(x, y);
     // A row counts as hovered when the pointer is anywhere on it, so its hint shows up.
-    if (h < 0 && y >= kRowsTop && x >= 0 && x <= kWidth)
+    if (h < 0 && y >= rowsTop() && x >= 0 && x <= kWidth)
     {
-        int row = (int)((y - kRowsTop) / kRowStride);
-        if (row >= 0 && row < (int)pages_[page_].items.size() && (y - kRowsTop) - row * kRowStride <= kRowH + 2)
+        int row = (int)((y - rowsTop()) / kRowStride);
+        if (row >= 0 && row < (int)pages_[page_].items.size() && (y - rowsTop()) - row * kRowStride <= kRowH + 2)
             rowHover_ = row;
         else
             rowHover_ = -1;
@@ -844,9 +862,13 @@ void SettingsPanel::paintBase(Canvas& c)
     if (front())
     {
         c.clear(rgb(0, 0, 0, 0));           // no backing: the scene behind is the background
-        const float px = 96.f;
-        sceneText(c, bold, title(), kPad + 4, 92, px, rgb(232, 234, 236), Align::Left, 1.f);
-        c.fillRoundRect(kPad + 4, 144, c.textWidth(bold, title(), px, 1.f), 5, 0, kBlue);
+        if (screen_ == Screen::Main) c.blit(logo(), (int)kPad, 4);
+        else
+        {
+            const float px = 96.f;
+            sceneText(c, bold, title(), kPad + 4, 92, px, rgb(232, 234, 236), Align::Left, 1.f);
+            c.fillRoundRect(kPad + 4, 144, c.textWidth(bold, title(), px, 1.f), 5, 0, kBlue);
+        }
     }
     else if (asking())
     {
@@ -1065,7 +1087,7 @@ void SettingsPanel::drawRow(Canvas& c, int i, bool rowHot, int downHit)
     Font& bold = fontBold();
     const auto& items = pages_[page_].items;
     const Item& it = items[i];
-    const float top = kRowsTop + i * kRowStride;
+    const float top = rowsTop() + i * kRowStride;
 
     const bool title_ = front();
     const float barX = title_ ? 18.f : 6.f, barW = kWidth - (title_ ? 36.f : 12.f);
@@ -1145,7 +1167,7 @@ void SettingsPanel::drawRow(Canvas& c, int i, bool rowHot, int downHit)
 void SettingsPanel::drawRowLayer(int i)
 {
     Layer& l = layers_[kLayerRow0 + i];
-    setRect(l, 0, kRowsTop + i * kRowStride, kWidth, kRowStride);
+    setRect(l, 0, rowsTop() + i * kRowStride, kWidth, kRowStride);
     drawRow(l.canvas, i, false, -1);
     commit(l);
 }
@@ -1154,7 +1176,7 @@ void SettingsPanel::drawRowLayer(int i)
 void SettingsPanel::drawHotRowLayer(int i)
 {
     Layer& l = layers_[kLayerHotRow0 + i];
-    setRect(l, 0, kRowsTop + i * kRowStride, kWidth, kRowH);
+    setRect(l, 0, rowsTop() + i * kRowStride, kWidth, kRowH);
     drawRow(l.canvas, i, true, hotRowDown_[i]);
     commit(l);
 }
@@ -1218,7 +1240,8 @@ bool SettingsPanel::update()
     for (int i = 0; i < n; ++i)
     {
         const unsigned bit = 1u << i;
-        if ((rowsDirty_ & bit) && i != hot) { drawRowLayer(i); rowsDirty_ &= ~bit; }
+        // the row under the pointer waits, unless it still shows another screen: that would stick out around the bar
+        if ((rowsDirty_ & bit) && (i != hot || (rowsStale_ & bit))) { drawRowLayer(i); rowsDirty_ &= ~bit; rowsStale_ &= ~bit; }
         if (hotRowsDirty_ & bit)
         {
             if (repeating && i == hot && now_ - lastHotDraw_[i] < 0.25) continue;

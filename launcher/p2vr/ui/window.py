@@ -907,44 +907,34 @@ class LauncherWindow:
         root.update_idletasks()
 
     def _draw_header(self, c: GameMenu, margin: int) -> int:
-        """Icon + wordmark at the top left, like the logo above the game's menus."""
+        """The logo at the top left, like the logo above the game's menus."""
         px = self.px
         top = px(24)
-        x = margin
-        try:
-            if not hasattr(self, "_logo"):
-                # pre-scaled copies: Tk can only shrink by dropping pixels, which leaves jagged edges
-                size = min((76, 95, 114, 133, 152), key=lambda n: abs(n - px(76)))
-                self._logo = tk.PhotoImage(file=str(paths.resource("imgs", f"logo-{size}.png")))
-                self._logo_file = str(paths.resource("imgs", f"logo-{size}.png"))
-            c.pictures[str(self._logo)] = self._logo_file
-            c.create_image(x, top, image=self._logo, anchor="nw")
-            x += self._logo.width() + px(18)
-        except Exception:
-            pass
-        # the two version boxes at the top right
         right = c.W - margin
         card_w, gap = px(140), px(12)
         cards_left = right - len(self._versions) * (card_w + gap) + gap
-        size = 48                                   # a wider fallback font must not run into the boxes
-        while True:
-            big = tkfont.Font(family=FONT, size=-px(size), weight="bold")
-            if size <= 30 or x + big.measure("PORTAL 2 VR") <= cards_left - px(12):
-                break
-            size -= 2
-        c.create_text(x, top + px(26), text="PORTAL 2 VR", font=big, fill=TEXT, anchor="w")
-        c.create_text(x + px(2), top + px(64), text="COMPLETE", font=tkfont.Font(family=FONT, size=-px(26), weight="bold"),
-                      fill=TEAL, anchor="w")
-
+        try:
+            if not hasattr(self, "_logo"):
+                # pre-scaled copies: Tk can only shrink by dropping pixels, which leaves jagged edges
+                size = min((120, 150, 180, 210, 240), key=lambda n: abs(n - px(120)))
+                self._logo_file = str(paths.resource("imgs", f"logo-{size}.png"))
+                self._logo = tk.PhotoImage(file=self._logo_file)
+            c.pictures[str(self._logo)] = self._logo_file
+            c.create_image(margin, top, image=self._logo, anchor="nw")
+        except Exception:
+            c.create_text(margin, top + px(60), text="PORTAL 2 VR COMPLETE", font=(FONT, -px(26), "bold"),
+                          fill=TEXT, anchor="w")
+        # the two version boxes at the top right, centred on the logo
+        card_top = top + px(18)
         for i, (caption, value, note, color) in enumerate(self._versions):
             left = cards_left + i * (card_w + gap)
-            c.create_rectangle(left, top, left + card_w, top + px(84), fill="#20262d",
+            c.create_rectangle(left, card_top, left + card_w, card_top + px(84), fill="#20262d",
                                outline=AMBER if color == AMBER else "#333b44")
             mid = left + card_w // 2
-            c.create_text(mid, top + px(17), text=caption, font=(FONT, -px(15), "bold"), fill=MUTED)
-            c.create_text(mid, top + px(44), text=value, font=(FONT, -px(30), "bold"), fill=TEXT)
-            c.create_text(mid, top + px(70), text=note, font=(FONT, -px(15)), fill=color)
-        return top + px(100)
+            c.create_text(mid, card_top + px(17), text=caption, font=(FONT, -px(15), "bold"), fill=MUTED)
+            c.create_text(mid, card_top + px(44), text=value, font=(FONT, -px(30), "bold"), fill=TEXT)
+            c.create_text(mid, card_top + px(70), text=note, font=(FONT, -px(15)), fill=color)
+        return top + px(136)
 
     def _version_cards(self, st) -> Tuple[Tuple[str, str, str, str], ...]:
         """(caption, version, note, note colour) for the launcher and the mod."""

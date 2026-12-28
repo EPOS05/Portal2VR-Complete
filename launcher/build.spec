@@ -16,7 +16,8 @@ a = Analysis(
     binaries=[],
     datas=[
         ('icon.ico', '.'),
-        ('../imgs/*.png', 'imgs'),
+        ('../imgs/logo-*.png', 'imgs'),
+        ('../imgs/icon.png', 'imgs'),
         ('assets/fonts/*', 'assets/fonts'),     # the game-style font and its licence
     ],
     hiddenimports=['PIL._tkinter_finder'],     # ImageTk asks for it from C, where the analysis can't see it

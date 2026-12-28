@@ -177,6 +177,7 @@ private:
     void paintBase(Canvas& c);
     bool asking() const { return screen_ == Screen::ConfirmQuit || screen_ == Screen::ConfirmExit; }
     const char* confirmLabel() const { return screen_ == Screen::ConfirmQuit ? "QUIT" : "EXIT"; }
+    float rowsTop() const;
     bool front() const { return screen_ == Screen::Main; }   // the game's dark title list; the rest are dialogs
     void drawBase();
     void drawTabs();
@@ -217,6 +218,7 @@ private:
     bool changed_ = false;
     bool baseDirty_ = true, tabsDirty_ = true, hotTabsDirty_ = true, hintsDirty_ = true, hotBtnsDirty_ = true;
     unsigned rowsDirty_ = 0xFFFFFFFFu, hotRowsDirty_ = 0xFFFFFFFFu;
+    unsigned rowsStale_ = 0;                    // idle rows still showing another screen or page
     int hotRowDown_[kMaxRows] = { -1, -1, -1, -1, -1, -1, -1, -1 };    // which hit a hot row layer shows as held down
     int hotBtnDown_[2] = { 0, 0 };
     double lastHotDraw_[kMaxRows] = {};          // when a pointed-at row was last redrawn (see update())
