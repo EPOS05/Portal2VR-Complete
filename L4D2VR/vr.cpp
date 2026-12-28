@@ -2566,10 +2566,12 @@ void VR::UpdateWallFade()
     // Only when the head is somewhere the body couldn't follow: how far are your eyes (with a margin for the near
     // clipping plane) beyond the first wall between the two?
     float alpha = 0.0f;
-    const Vector lean(m_RoomScaleLeftover.x, m_RoomScaleLeftover.y, 0);
+    // Also without room-scale, where the head moves away from a body that stays put.
+    const Vector offset = GetHeadOffset();
+    const Vector lean(offset.x, offset.y, 0);
     const int playerIndex = m_Game->m_EngineClient->GetLocalPlayer();
     void *player = m_Game->GetClientEntity(playerIndex);
-    if (IsRoomScaleDriving() && lean.x * lean.x + lean.y * lean.y > 1.0f && player)
+    if (lean.x * lean.x + lean.y * lean.y > 1.0f && player)
     {
         const Vector start = m_SetupOrigin + Vector(0, 0, m_HmdPosRelative.z);
         const Vector reach = GetViewOrigin(m_SetupOrigin) - start;     // the eyes sit ahead of the head's middle

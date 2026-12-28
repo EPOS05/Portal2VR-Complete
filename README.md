@@ -104,8 +104,7 @@ Singleplayer and Workshop content work.
 **Known issues**
 * Portal 2's other screens (co-op, community test chambers, options, add-ons) are still flat; the VR menus open them
 * The CPU is underused: the game has to run with multicore rendering off (`+mat_queue_mode 0`)
-* Peeking halfway through a portal while looking sideways can make part of the wall or the portal's glow vanish or flash
-* The view can sink while riding some elevators
+* Halfway through a portal, looking sideways, the gun and the portal's glow can vanish in one eye for a moment
 * The portal gun model is open underneath
 
 **Planned**
