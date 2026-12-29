@@ -12,6 +12,8 @@ def render(repo: Path, out: Path, scale: float) -> list:
     import sys
     sys.path.insert(0, str(repo / "launcher"))
     import tkinter as tk
+    from pvr import __version__
+    from pvr.components import read_mod_version
     from pvr.core import LogLine
     from pvr.installer import ModState, ModStatus
     from pvr.settings import Settings
@@ -20,7 +22,14 @@ def render(repo: Path, out: Path, scale: float) -> list:
     if raster is None or window.raster is None:
         raise RuntimeError("Pillow is required")
 
-    mod = json.loads((repo / "modfiles" / "version.json").read_text(encoding="utf-8"))["tag"]
+    # two numbers: the release the files came from (version.json) and the mod's own, which is the one shown
+    mod_dir = repo / "modfiles"
+    release = json.loads((mod_dir / "version.json").read_text(encoding="utf-8"))["tag"]
+    number = read_mod_version(mod_dir)
+    if not number:
+        raise RuntimeError("no version in modfiles/mod_version.json")
+    major, minor, _patch = __version__.split(".")
+    newer = f"{major}.{int(minor) + 1}.0"     # a made-up next release, for the update picture
 
     class FakeCore:
         def __init__(self, state=ModState.INSTALLED, game=True, missing=(), update=False, busy=None, running=False,
@@ -32,13 +41,14 @@ def render(repo: Path, out: Path, scale: float) -> list:
             self.checking, self.update_error = False, None
             self.progress, self.progress_text = (0.62, "Downloading the VR mod... 62%") if busy else (None, "")
             self.latest_launcher = None
-            self.latest_release = SimpleNamespace(tag="v0.8.0") if update else None
+            self.latest_release = SimpleNamespace(tag="v" + newer) if update else None
             self.log_lines = deque([LogLine(time.mktime((2026, 12, 28, 19, 2, 0, 0, 0, -1)), "ok", log)])
             self.log_version, self._lock = 1, threading.RLock()
 
         def status(self, force=False):
             installed = self.state not in (ModState.NOT_INSTALLED, ModState.NO_GAME)
-            return ModStatus(self.state, mod if installed else None, mod, self.missing)
+            return ModStatus(self.state, release if installed else None, release, self.missing,
+                             installed_mod=number if installed else "", source_mod=number)
 
         def update_available(self):
             return self.update
@@ -68,7 +78,7 @@ def render(repo: Path, out: Path, scale: float) -> list:
         "no-game": dict(state=ModState.NO_GAME, game=False, steamvr=False, log="Portal 2 was not found."),
         "mod-off": dict(state=ModState.DISABLED, log="VR mod switched off."),
         "needs-repair": dict(state=ModState.NEEDS_UPDATE, missing=["bin/d3d9.dll"], log="Some mod files are missing."),
-        "update-available": dict(update=True, log="Version v0.8.0 is available."),
+        "update-available": dict(update=True, log=f"Mod update available in release {newer} (your mod: {number})."),
         "downloading": dict(state=ModState.NOT_INSTALLED, busy="Downloading", log="Downloading the VR mod..."),
         "game-running": dict(running=True, log="Launching Portal 2 in VR..."),
     }

@@ -26,7 +26,9 @@ README_SHOTS = ["main-menu.png", "launcher-ready.png", "pause-menu.png", "pause-
 # the frames behind the menus, from the game's own videos: (file, seconds in)
 MAIN_VIDEO = ("menu_act01.bik", 2)
 PAUSE_VIDEO = ("attract01.bik", 28)
-FALLBACK = HERE / "MenuBG.png"      # used when a video can't be read
+# behind a menu whose video can't be read (no ffmpeg, no game): this picture, else one flat colour
+FALLBACK = HERE / "MenuBG.png"
+PLAIN = (38, 44, 52, 255)
 PREV_WIDTH, GAP = 660, 40       # as in settings_panel.h: the previous screen is shown 660 panel pixels wide
 
 
@@ -80,21 +82,30 @@ def video_frame(game, video, build: Path):
     found = sorted(game.glob(f"portal2*/media/{name}")) if game else []
     if not ffmpeg or not found:
         why = "ffmpeg is missing (pip install imageio-ffmpeg)" if not ffmpeg else f"{name} was not found"
-        print(f"WARNING: {why}, so MenuBG.png is used instead.")
+        print(f"WARNING: {why}, so the fallback background is used instead.")
         return None
     out = build / f"{Path(name).stem}.png"
     # -ss after -i: decode from the start. Jumping into a Bink video gives grey frames, as each builds on the last.
     subprocess.run([ffmpeg, "-loglevel", "error", "-y", "-i", str(found[0]), "-ss", str(seconds),
                     "-frames:v", "1", str(out)])
     if not out.is_file():
-        print(f"WARNING: no frame at {seconds} s of {name}, so MenuBG.png is used instead.")
+        print(f"WARNING: no frame at {seconds} s of {name}, so the fallback background is used instead.")
         return None
     with Image.open(out) as img:
         frame = img.convert("RGBA")
     if max(ImageStat.Stat(frame.convert("L")).stddev) < 3:       # one flat colour: not a usable picture
-        print(f"WARNING: the frame at {seconds} s of {name} is blank, so MenuBG.png is used instead.")
+        print(f"WARNING: the frame at {seconds} s of {name} is blank, so the fallback background is used instead.")
         return None
     return frame
+
+
+def fallback_background(size):
+    """(picture, whether it is only a flat colour)."""
+    if FALLBACK.is_file():
+        with Image.open(FALLBACK) as img:
+            return img.convert("RGBA"), False
+    print("WARNING: MenuBG.png is missing too, so the background is one flat colour.")
+    return Image.new("RGBA", size, PLAIN), True
 
 
 def paused(img: Image.Image) -> Image.Image:
@@ -160,8 +171,9 @@ def find_game(given):
     return game
 
 
-def render_menus(out: Path, override, size, game) -> list:
-    made = []
+def render_menus(out: Path, override, size, game) -> tuple:
+    """(pictures made, those of them with only a plain background)."""
+    made, plain = [], []
     with tempfile.TemporaryDirectory() as tmp:
         build = Path(tmp)
         print("Compiling the menu renderer...")
@@ -176,9 +188,9 @@ def render_menus(out: Path, override, size, game) -> list:
         else:
             main_bg = video_frame(game, MAIN_VIDEO, build)
             pause_bg = video_frame(game, PAUSE_VIDEO, build)
-            if main_bg is None or pause_bg is None:
-                with Image.open(FALLBACK) as img:
-                    fallback = img.convert("RGBA")
+            no_main, no_pause = main_bg is None, pause_bg is None
+            if no_main or no_pause:
+                fallback, is_plain = fallback_background(size)
                 main_bg = main_bg or fallback
                 pause_bg = pause_bg or fallback
             # blurred at the size of the picture, so the video's own size doesn't change how strong it looks
@@ -191,9 +203,11 @@ def render_menus(out: Path, override, size, game) -> list:
             else:
                 bg = pause_bg if name.startswith("pause") else main_bg
                 scene(raw, name, bg, size).save(path)
+                if not override and (no_pause if name.startswith("pause") else no_main) and is_plain:
+                    plain.append(path)
             made.append(path)
             print("  " + path.name)
-    return made
+    return made, plain
 
 
 def contact_sheet(files: list, out: Path) -> None:
@@ -225,14 +239,14 @@ def main() -> None:
     size = tuple(int(v) for v in args.size.lower().split("x"))
     args.out.mkdir(parents=True, exist_ok=True)
 
-    files, failed, game = [], False, None
+    files, plain, failed, game = [], [], False, None
     if args.menus or not args.launcher:
         game = find_game(args.game)
         if game:
             print(f"Portal 2: {game}")
         else:
             print("WARNING: no Portal 2 folder: no logo (--readme leaves main-menu.png alone).")
-        menus = render_menus(args.out, args.background, size, game)
+        menus, plain = render_menus(args.out, args.background, size, game)
         files += menus
     if args.launcher or not args.menus:
         try:
@@ -246,6 +260,8 @@ def main() -> None:
         print(f"\n{len(files)} pictures and sheet.png in {args.out}")
     if args.readme:
         for path in files:
+            if path in plain:           # never swap a README picture for one without the game behind it
+                continue
             if path.name in README_SHOTS and not (path.name == "main-menu.png" and not game):
                 shutil.copy2(path, REPO / "imgs" / path.name)
                 print(f"  imgs/{path.name} updated")
