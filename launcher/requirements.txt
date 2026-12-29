@@ -3,3 +3,4 @@
 pillow>=10
 pytest>=8
 pyinstaller>=6
+imageio-ffmpeg>=0.5     # reads the game's videos for the README screenshots

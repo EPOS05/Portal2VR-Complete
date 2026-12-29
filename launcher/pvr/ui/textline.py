@@ -1,4 +1,4 @@
-# Portal 2 VR Complete. Copyright (C) 2026 EPOS05
+# Portal VR Complete. Copyright (C) 2026 EPOS05
 # SPDX-License-Identifier: GPL-3.0-only
 """What one line of editable text does with the keyboard: the text, the cursor and the selection. No Tk here."""
 from __future__ import annotations

@@ -1,4 +1,4 @@
-# Portal 2 VR Complete. Copyright (C) 2026 EPOS05
+# Portal VR Complete. Copyright (C) 2026 EPOS05
 # SPDX-License-Identifier: GPL-3.0-only
 """The launcher window, drawn the way Portal 2 draws its own menus.
 
@@ -856,7 +856,7 @@ class LauncherWindow:
         enable_dpi_awareness()
         self.core = core
         self.root = tk.Tk()
-        self.root.title("Portal 2 VR Complete")
+        self.root.title("Portal VR Complete")
         self.root.configure(bg=BG)
         self.root.resizable(False, False)
         self.scale = max(1.0, self.root.winfo_fpixels("1i") / 96.0)
@@ -920,9 +920,9 @@ class LauncherWindow:
                 self._logo_file = str(paths.resource("imgs", f"logo-{size}.png"))
                 self._logo = tk.PhotoImage(file=self._logo_file)
             c.pictures[str(self._logo)] = self._logo_file
-            c.create_image(margin, top, image=self._logo, anchor="nw")
+            c.create_image(margin, top + px(10), image=self._logo, anchor="nw")
         except Exception:
-            c.create_text(margin, top + px(60), text="PORTAL 2 VR COMPLETE", font=(FONT, -px(26), "bold"),
+            c.create_text(margin, top + px(60), text="PORTAL VR COMPLETE", font=(FONT, -px(26), "bold"),
                           fill=TEXT, anchor="w")
         # the two version boxes at the top right, centred on the logo
         card_top = top + px(18)
@@ -987,7 +987,7 @@ class LauncherWindow:
         if chosen:
             ok, msg = self.core.set_game_path(chosen)
             if not ok:
-                messagebox.showwarning("Portal 2 VR Complete", msg)
+                messagebox.showwarning("Portal VR Complete", msg)
 
     def play(self) -> None:
         self.core.play()

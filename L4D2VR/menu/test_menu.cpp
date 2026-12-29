@@ -185,7 +185,7 @@ static void mainMenuTests()
 static void saveListTests()
 {
     namespace fs = std::filesystem;
-    const fs::path dir = fs::temp_directory_path() / "p2vr_save_test";
+    const fs::path dir = fs::temp_directory_path() / "pvr_save_test";
     fs::remove_all(dir);
     fs::create_directories(dir / "12345");
     auto write = [&](const char* name, const char* map) {

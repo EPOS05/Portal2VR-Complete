@@ -1,4 +1,4 @@
-# Portal 2 VR Complete. Copyright (C) 2026 EPOS05
+# Portal VR Complete. Copyright (C) 2026 EPOS05
 # SPDX-License-Identifier: GPL-3.0-only
 """Process helpers: who is running, start things detached, open steam:// URLs."""
 from __future__ import annotations
@@ -9,7 +9,7 @@ import subprocess
 import sys
 from typing import Dict, Optional, Sequence, Union
 
-log = logging.getLogger("p2vr.procs")
+log = logging.getLogger("pvr.procs")
 
 _CREATE_NO_WINDOW = 0x08000000
 _DETACHED_PROCESS = 0x00000008

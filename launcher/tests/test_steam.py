@@ -1,7 +1,7 @@
-# Portal 2 VR Complete. Copyright (C) 2026 EPOS05
+# Portal VR Complete. Copyright (C) 2026 EPOS05
 # SPDX-License-Identifier: GPL-3.0-only
-from p2vr import steam
-from p2vr.vdf import parse_vdf
+from pvr import steam
+from pvr.vdf import parse_vdf
 
 NEW_FMT = '''
 "libraryfolders"

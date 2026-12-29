@@ -1,11 +1,11 @@
-# Portal 2 VR Complete. Copyright (C) 2026 EPOS05
+# Portal VR Complete. Copyright (C) 2026 EPOS05
 # SPDX-License-Identifier: GPL-3.0-only
 import shutil
 
 import pytest
 
-from p2vr.installer import CONFIG_REL, InstallError, Installer, ModState, list_mod_files
-from p2vr.updater import read_version
+from pvr.installer import CONFIG_REL, InstallError, Installer, ModState, list_mod_files
+from pvr.updater import read_version
 
 
 def make(mod_source, game_dir, tmp_path):
@@ -21,7 +21,7 @@ def test_fresh_install_and_status(mod_source, game_dir, tmp_path):
     assert st.installed_version == read_version(mod_source)
     for rel in list_mod_files(mod_source):
         assert (game_dir / rel).is_file()
-    assert not list(game_dir.rglob("*.p2vr_tmp"))
+    assert not list(game_dir.rglob("*.pvr_tmp"))
     assert "version.json" not in list_mod_files(mod_source)
 
 
@@ -111,7 +111,7 @@ def test_failure_while_staging_changes_nothing(mod_source, game_dir, tmp_path, m
         inst.install()
     monkeypatch.setattr(shutil, "copy2", real)
     assert inst.status().state == ModState.NOT_INSTALLED
-    assert not list(game_dir.rglob("*.p2vr_tmp"))
+    assert not list(game_dir.rglob("*.pvr_tmp"))
     assert not (game_dir / "bin" / "d3d9.dll").exists()
 
 
@@ -200,7 +200,7 @@ def test_disable_restores_original_and_enable_brings_mod_back(mod_source, game_d
     inst.set_enabled(False)
     inst.uninstall()
     assert dll.read_bytes() == b"base game"
-    assert not list(game_dir.rglob("*.p2vr_*")) and not list(game_dir.rglob("*.vr_off"))
+    assert not list(game_dir.rglob("*.pvr_*")) and not list(game_dir.rglob("*.vr_off"))
 
 
 def test_lost_launcher_data_still_knows_the_original(mod_source, game_dir, tmp_path):
@@ -209,7 +209,7 @@ def test_lost_launcher_data_still_knows_the_original(mod_source, game_dir, tmp_p
     fresh.install()
     fresh.uninstall()
     assert dll.read_bytes() == b"base game"
-    assert not (game_dir / "p2vr_manifest.json").exists()
+    assert not (game_dir / "pvr_manifest.json").exists()
 
 
 def test_game_update_becomes_the_new_original(mod_source, game_dir, tmp_path):
@@ -242,7 +242,7 @@ def test_file_dropped_by_new_version_is_restored(mod_source, game_dir, tmp_path)
 def test_damaged_manifest_changes_nothing(mod_source, game_dir, tmp_path):
     inst, dll = overwrite_setup(mod_source, game_dir, tmp_path)
     mod = dll.read_bytes()
-    (game_dir / "p2vr_manifest.json").write_text("{broken")
+    (game_dir / "pvr_manifest.json").write_text("{broken")
     assert inst.status().state == ModState.NEEDS_UPDATE
     for action in (inst.install, inst.uninstall, lambda: inst.set_enabled(False)):
         with pytest.raises(InstallError):

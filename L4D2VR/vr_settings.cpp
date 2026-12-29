@@ -28,8 +28,8 @@
 #include <unordered_map>
 
 // Performance statistics of the menu panels, for chasing stutter. Off; remove the // below and rebuild to get them in
-// p2vr_mod.log as "stat:" lines.
-//#define P2VR_PANEL_STATS
+// pvr_mod.log as "stat:" lines.
+//#define PVR_PANEL_STATS
 
 namespace
 {
@@ -76,7 +76,7 @@ vr::EVROverlayError sendPicture(vr::IVROverlay *overlay, vr::VROverlayHandle_t h
     return overlay->SetOverlayRaw(h, (void *)c.data(), c.width(), c.height(), 4);
 }
 
-#ifdef P2VR_PANEL_STATS
+#ifdef PVR_PANEL_STATS
 int g_uploads = 0, g_uploadsTotal = 0;      // pictures sent since the panel was last opened, and in this game run
 int g_imageEvents = 0;                      // ImageLoaded events read
 double g_maxUploadMs = 0;                   // slowest SetOverlayRaw call
@@ -97,7 +97,7 @@ void drainImageEvents(vr::IVROverlay *overlay, vr::VROverlayHandle_t h)
     static int failed = 0;
     while (overlay->PollNextOverlayEvent(h, &ev, sizeof(ev)))
     {
-#ifdef P2VR_PANEL_STATS
+#ifdef PVR_PANEL_STATS
         if (ev.eventType == vr::VREvent_ImageLoaded) ++g_imageEvents;
 #endif
         if (ev.eventType == vr::VREvent_ImageFailed && ++failed <= 10)
@@ -428,11 +428,11 @@ void VR::InitSettingsPanel()
         CreateSettingsLayer(l);
     }
     InitMenuLaser();
-    const char *tabKeys[2] = { "P2VRSettingsTabIdle", "P2VRSettingsTabHot" };
+    const char *tabKeys[2] = { "PVRSettingsTabIdle", "PVRSettingsTabHot" };
     const vr::HmdVector2_t tabScale = { (float)menu::SettingsPanel::kTabWidth, (float)menu::SettingsPanel::kTabHeight };
     for (int i = 0; i < 2; ++i)
     {
-        m_Overlay->CreateOverlay(tabKeys[i], "Portal 2 VR Complete Settings tab", &m_TabHandles[i]);
+        m_Overlay->CreateOverlay(tabKeys[i], "Portal VR Complete Settings tab", &m_TabHandles[i]);
         m_Overlay->SetOverlayInputMethod(m_TabHandles[i], vr::VROverlayInputMethod_Mouse);
         m_Overlay->SetOverlayWidthInMeters(m_TabHandles[i], kTabWidthMeters);
         m_Overlay->SetOverlayMouseScale(m_TabHandles[i], &tabScale);
@@ -469,8 +469,8 @@ void VR::CreateSettingsLayer(int l)
     {
         m_SettingsHandles[l][b] = vr::k_ulOverlayHandleInvalid;
         if (b >= copies) continue;
-        const std::string key = "P2VRSettings" + std::to_string(l) + (b ? "B" : "A");
-        const vr::EVROverlayError cerr = m_Overlay->CreateOverlay(key.c_str(), "Portal 2 VR Complete Settings", &m_SettingsHandles[l][b]);
+        const std::string key = "PVRSettings" + std::to_string(l) + (b ? "B" : "A");
+        const vr::EVROverlayError cerr = m_Overlay->CreateOverlay(key.c_str(), "Portal VR Complete Settings", &m_SettingsHandles[l][b]);
         if (cerr != vr::VROverlayError_None)
             modLog("menu", "error: CreateOverlay " + key + " failed (error " + std::to_string((int)cerr) + ")");
         m_Overlay->SetOverlayWidthInMeters(m_SettingsHandles[l][b], kPanelWidthMeters);
@@ -507,7 +507,7 @@ void VR::HideSettingsLayer(int l, bool forgetPicture)
 // Opening the panel: every picture is sent again into the (existing) overlays, a few per frame.
 void VR::PrepareSettingsLayers()
 {
-#ifdef P2VR_PANEL_STATS
+#ifdef PVR_PANEL_STATS
     modLog("menu", "stat: panel opened (uploads since last time: " + std::to_string(g_uploads) + ", total " + std::to_string(g_uploadsTotal) + ")");
     g_uploads = 0;
 #endif
@@ -581,7 +581,7 @@ static bool showAssembly(vr::IVROverlay *overlay, IDirect3DDevice9 *device, vr::
 {
     if (g_assemble == vr::k_ulOverlayHandleInvalid)
     {
-        if (overlay->CreateOverlay("P2VRMenuAssemble", "Portal 2 VR Complete menu transition", &g_assemble) != vr::VROverlayError_None)
+        if (overlay->CreateOverlay("PVRMenuAssemble", "Portal VR Complete menu transition", &g_assemble) != vr::VROverlayError_None)
             return false;
         overlay->SetOverlaySortOrder(g_assemble, 30);
         overlay->SetOverlayInputMethod(g_assemble, vr::VROverlayInputMethod_None);
@@ -663,7 +663,7 @@ static void showBackdrop(vr::IVROverlay *overlay, IDirect3DDevice9 *device, cons
 {
     if (g_backdrop == vr::k_ulOverlayHandleInvalid)
     {
-        if (overlay->CreateOverlay("P2VRMenuBackdrop", "Portal 2 VR Complete menu background", &g_backdrop) != vr::VROverlayError_None)
+        if (overlay->CreateOverlay("PVRMenuBackdrop", "Portal VR Complete menu background", &g_backdrop) != vr::VROverlayError_None)
             return;
         overlay->SetOverlaySortOrder(g_backdrop, 1);        // under every part of the menu
         overlay->SetOverlayWidthInMeters(g_backdrop, 9.f);
@@ -695,7 +695,7 @@ static void showBackdrop(vr::IVROverlay *overlay, IDirect3DDevice9 *device, cons
         waiting = false;
         const int act = menu::menuAct();
         const std::string path = "portal2\\media\\menu_act0" + std::to_string(act) + ".bik";
-#ifdef P2VR_PANEL_STATS
+#ifdef PVR_PANEL_STATS
         modLog("menu", "stat: menu video, act " + std::to_string(act) + " (as recorded by the game)");
 #endif
         if (g_movie.open(path))
@@ -790,7 +790,7 @@ void VR::BeginReturn()
     if (!m_SettingsShown[wing]) return;         // not up yet: the screen being closed just fades
     if (g_return == vr::k_ulOverlayHandleInvalid)
     {
-        if (m_Overlay->CreateOverlay("P2VRSettingsSpare", "Portal 2 VR Complete Settings", &g_return) != vr::VROverlayError_None)
+        if (m_Overlay->CreateOverlay("PVRSettingsSpare", "Portal VR Complete Settings", &g_return) != vr::VROverlayError_None)
         {
             g_return = vr::k_ulOverlayHandleInvalid;
             return;
@@ -968,10 +968,10 @@ void VR::InitMenuLaser()
             p[0] = p[1] = p[2] = r < 0.65f ? 255 : 30;
             p[3] = r < 0.9f ? 255 : 0;
         }
-    m_Overlay->CreateOverlay("P2VRMenuLaser", "Portal 2 VR Complete menu laser", &m_LaserHandle);
+    m_Overlay->CreateOverlay("PVRMenuLaser", "Portal VR Complete menu laser", &m_LaserHandle);
     m_Overlay->SetOverlayRaw(m_LaserHandle, beam.data(), 4, 64, 4);
     m_Overlay->SetOverlaySortOrder(m_LaserHandle, 40);
-    m_Overlay->CreateOverlay("P2VRMenuLaserDot", "Portal 2 VR Complete menu pointer", &m_LaserDotHandle);
+    m_Overlay->CreateOverlay("PVRMenuLaserDot", "Portal VR Complete menu pointer", &m_LaserDotHandle);
     m_Overlay->SetOverlayRaw(m_LaserDotHandle, dot.data(), 32, 32, 4);
     m_Overlay->SetOverlaySortOrder(m_LaserDotHandle, 41);
     m_Overlay->SetOverlayWidthInMeters(m_LaserDotHandle, 0.014f);
@@ -1070,12 +1070,12 @@ void VR::UploadSettingsLayers()
         const int back = copies == 2 && m_SettingsUploaded[l] ? 1 - m_SettingsFront[l] : m_SettingsFront[l];
         const vr::VROverlayHandle_t h = m_SettingsHandles[l][back];
         placeLayer(m_Overlay, h, m_SettingsSpace, m_SettingsPose, layer, layerTier(l), restingSlide(m_Slide), m_SettingsPanel->navigationDirection());
-#ifdef P2VR_PANEL_STATS
+#ifdef PVR_PANEL_STATS
         const double t0 = nowSeconds();
 #endif
         const vr::EVROverlayError err = sendPicture(m_Overlay, h, layer.canvas);
         g_drainUntil[l][back] = nowSeconds() + 1.5;
-#ifdef P2VR_PANEL_STATS
+#ifdef PVR_PANEL_STATS
         const double ms = (nowSeconds() - t0) * 1000.0;
         if (ms > g_maxUploadMs) g_maxUploadMs = ms;
         if (ms > 15.0)
@@ -1093,7 +1093,7 @@ void VR::UploadSettingsLayers()
         m_SettingsFails[l] = 0;
         m_SettingsLastUpload[l] = nowSeconds();
         sent += bytes;
-#ifdef P2VR_PANEL_STATS
+#ifdef PVR_PANEL_STATS
         ++g_uploads;
         if (++g_uploadsTotal % 100 == 0)
             modLog("menu", "stat: uploads so far " + std::to_string(g_uploadsTotal) + ", slowest " + std::to_string((int)g_maxUploadMs) + " ms, image events read " + std::to_string(g_imageEvents) + ", slowest panel update " + msText(g_maxUpdateMs) + " ms");
@@ -1304,14 +1304,14 @@ void VR::UpdateSettingsPanel(bool menuOpen)
         FollowSettingsPanel();
 
     m_SettingsPanel->tick(nowSeconds());
-#ifdef P2VR_PANEL_STATS
+#ifdef PVR_PANEL_STATS
     const double updateStart = nowSeconds();
 #endif
     // Both animations start from the screen being left, so keep its picture before it is redrawn.
     if (m_NavSeen != m_SettingsPanel->navigation())
         m_SettingsPanel->compose(g_oldScreen);
     if (m_SettingsPanel->update()) g_newStale = true;
-#ifdef P2VR_PANEL_STATS
+#ifdef PVR_PANEL_STATS
     const double updateMs = (nowSeconds() - updateStart) * 1000.0;
     if (updateMs > g_maxUpdateMs) g_maxUpdateMs = updateMs;
     static int slowUpdates = 0;

@@ -1,4 +1,4 @@
-# Portal 2 VR Complete. Copyright (C) 2026 EPOS05
+# Portal VR Complete. Copyright (C) 2026 EPOS05
 # SPDX-License-Identifier: GPL-3.0-only
 """Replace the running launcher. Windows locks a running exe's files, so a small batch file waits for the launcher
 to close, swaps the program files (never the data folder), starts it again and restores the old ones on failure."""
@@ -16,21 +16,21 @@ set tries=0
 ping -n 2 127.0.0.1 >nul
 set /a tries+=1
 if %tries% gtr 60 goto start
-if exist "%P2VR_APP%\_internal" move /y "%P2VR_APP%\_internal" "%P2VR_APP%\_internal.old" >nul 2>&1
-if exist "%P2VR_APP%\_internal" goto wait
-move /y "%P2VR_APP%\portal2_vr_complete.exe" "%P2VR_APP%\portal2_vr_complete.exe.old" >nul
-xcopy "%P2VR_NEW%\*" "%P2VR_APP%\" /e /i /y /q >nul
+if exist "%PVR_APP%\_internal" move /y "%PVR_APP%\_internal" "%PVR_APP%\_internal.old" >nul 2>&1
+if exist "%PVR_APP%\_internal" goto wait
+move /y "%PVR_APP%\portal_vr_complete.exe" "%PVR_APP%\portal_vr_complete.exe.old" >nul
+xcopy "%PVR_NEW%\*" "%PVR_APP%\" /e /i /y /q >nul
 if errorlevel 1 goto restore
-rmdir /s /q "%P2VR_APP%\_internal.old"
-del "%P2VR_APP%\portal2_vr_complete.exe.old"
-rmdir /s /q "%P2VR_NEW%"
+rmdir /s /q "%PVR_APP%\_internal.old"
+del "%PVR_APP%\portal_vr_complete.exe.old"
+rmdir /s /q "%PVR_NEW%"
 goto start
 :restore
-rmdir /s /q "%P2VR_APP%\_internal"
-move /y "%P2VR_APP%\_internal.old" "%P2VR_APP%\_internal" >nul
-move /y "%P2VR_APP%\portal2_vr_complete.exe.old" "%P2VR_APP%\portal2_vr_complete.exe" >nul
+rmdir /s /q "%PVR_APP%\_internal"
+move /y "%PVR_APP%\_internal.old" "%PVR_APP%\_internal" >nul
+move /y "%PVR_APP%\portal_vr_complete.exe.old" "%PVR_APP%\portal_vr_complete.exe" >nul
 :start
-start "" "%P2VR_APP%\portal2_vr_complete.exe"
+start "" "%PVR_APP%\portal_vr_complete.exe"
 del "%~f0"
 """
 
@@ -43,6 +43,6 @@ def supported() -> bool:
 def start(new_dir: Path) -> None:
     script = paths.data_dir() / "self_update.bat"
     script.write_text(SCRIPT, encoding="ascii")
-    env = dict(os.environ, P2VR_APP=str(paths.app_dir()), P2VR_NEW=str(new_dir), PYINSTALLER_RESET_ENVIRONMENT="1")
+    env = dict(os.environ, PVR_APP=str(paths.app_dir()), PVR_NEW=str(new_dir), PYINSTALLER_RESET_ENVIRONMENT="1")
     subprocess.Popen(["cmd", "/c", str(script)], env=env, cwd=str(paths.data_dir()),
                      creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))

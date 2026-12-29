@@ -1,4 +1,4 @@
-# Portal 2 VR Complete. Copyright (C) 2026 EPOS05
+# Portal VR Complete. Copyright (C) 2026 EPOS05
 # SPDX-License-Identifier: GPL-3.0-only
 """UI-independent brain of the launcher.
 
@@ -30,7 +30,7 @@ from .installer import MANIFEST, InstallError, Installer, ModState, ModStatus
 from .settings import DEFAULT_LAUNCH_OPTIONS, Settings
 from .updater import (LAUNCHER_TAG_PREFIX, ReleaseInfo, UpdateError, download_and_stage, fetch_bundle, read_version)
 
-log = logging.getLogger("p2vr.core")
+log = logging.getLogger("pvr.core")
 
 
 @dataclass
@@ -51,7 +51,7 @@ def version_key(tag: Optional[str]) -> tuple:
 
 
 def setup_file_logging(name: str = "launcher.log") -> None:
-    root = logging.getLogger("p2vr")
+    root = logging.getLogger("pvr")
     if any(isinstance(h, logging.handlers.RotatingFileHandler) for h in root.handlers):
         return
     root.setLevel(logging.DEBUG)
@@ -213,7 +213,7 @@ class LauncherCore:
                 self.refresh_procs()
                 self._monitor_stop.wait(interval)
 
-        self._monitor = threading.Thread(target=loop, name="p2vr-monitor", daemon=True)
+        self._monitor = threading.Thread(target=loop, name="pvr-monitor", daemon=True)
         self._monitor.start()
 
     def stop_monitor(self) -> None:
@@ -248,7 +248,7 @@ class LauncherCore:
                     except Exception:
                         log.exception("on_done failed")
 
-        threading.Thread(target=runner, name=f"p2vr-{name}", daemon=True).start()
+        threading.Thread(target=runner, name=f"pvr-{name}", daemon=True).start()
         return True
 
     def _require_game(self) -> Installer:
@@ -266,7 +266,7 @@ class LauncherCore:
         inst = self._require_game()
         self._refuse_if_game_running()
         was_off = inst.status().state == ModState.DISABLED
-        self.log("Installing Portal 2 VR Complete mod...")
+        self.log("Installing Portal VR Complete mod...")
         notes = inst.install(self._progress)
         for n in notes:
             self.log(n)
@@ -290,7 +290,7 @@ class LauncherCore:
     def uninstall_now(self, keep_settings: bool = True) -> None:
         inst = self._require_game()
         self._refuse_if_game_running()
-        self.log("Uninstalling Portal 2 VR Complete mod...")
+        self.log("Uninstalling Portal VR Complete mod...")
         for n in inst.uninstall(keep_settings, self._progress):
             self.log(n)
         self.invalidate_status()
@@ -342,7 +342,7 @@ class LauncherCore:
                     except Exception:
                         log.exception("on_done failed")
 
-        threading.Thread(target=runner, name="p2vr-update-check", daemon=True).start()
+        threading.Thread(target=runner, name="pvr-update-check", daemon=True).start()
         return True
 
     def update_mod_now(self) -> None:

@@ -1,4 +1,4 @@
-# Portal 2 VR Complete. Copyright (C) 2026 EPOS05
+# Portal VR Complete. Copyright (C) 2026 EPOS05
 # SPDX-License-Identifier: GPL-3.0-only
 import hashlib
 import io
@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
-from p2vr.updater import ReleaseInfo, UpdateError, download_and_stage, fetch_bundle, read_version
+from pvr.updater import ReleaseInfo, UpdateError, download_and_stage, fetch_bundle, read_version
 
 
 def build_zip(wrapper="", extra=None, with_marker=True):

@@ -1,4 +1,4 @@
-# Portal 2 VR Complete. Copyright (C) 2026 EPOS05
+# Portal VR Complete. Copyright (C) 2026 EPOS05
 # SPDX-License-Identifier: GPL-3.0-only
 import json
 import time
@@ -6,11 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from p2vr import paths
-from p2vr.core import LauncherCore, version_key
-from p2vr.updater import UpdateError
-from p2vr.installer import ModState
-from p2vr.settings import DEFAULT_LAUNCH_OPTIONS, Settings
+from pvr import paths
+from pvr.core import LauncherCore, version_key
+from pvr.updater import UpdateError
+from pvr.installer import ModState
+from pvr.settings import DEFAULT_LAUNCH_OPTIONS, Settings
 
 REAL_DATA_DIR = paths.data_dir     # taken at import, before the fixture swaps it out
 
@@ -18,7 +18,7 @@ REAL_DATA_DIR = paths.data_dir     # taken at import, before the fixture swaps i
 @pytest.fixture
 def core(game_dir, mod_source, monkeypatch):
     monkeypatch.setattr(paths, "bundled_mod_dir", lambda: mod_source)
-    monkeypatch.setattr("p2vr.steam.find_portal2", lambda: None)
+    monkeypatch.setattr("pvr.steam.find_portal2", lambda: None)
     c = LauncherCore()
     ok, _ = c.set_game_path(str(game_dir))
     assert ok
@@ -54,13 +54,13 @@ def launched_text(game_dir, timeout=5):
 
 
 def fake_procs(monkeypatch, portal2=False):
-    monkeypatch.setattr("p2vr.procs.snapshot", lambda: {"steam": True, "steamvr": True, "portal2": portal2})
+    monkeypatch.setattr("pvr.procs.snapshot", lambda: {"steam": True, "steamvr": True, "portal2": portal2})
 
     def fake_start(command, cwd=None):
         """Record what would have been started (the same on every OS; a fake portal2.exe can't run on Windows)."""
         text = command if isinstance(command, str) else " ".join(command)
         (Path(cwd) / "launched.txt").write_text(f"{text}\n{cwd}\n")
-    monkeypatch.setattr("p2vr.procs.start_detached", fake_start)
+    monkeypatch.setattr("pvr.procs.start_detached", fake_start)
 
 
 def test_install_play_uninstall_flow(core, game_dir, monkeypatch):
@@ -118,7 +118,7 @@ def test_updating_an_installed_mod_reinstalls_it(core, monkeypatch, switched_off
         core.switch(False); wait(core)
     core.latest_release = type("Release", (), {"tag": "v99.0.0"})()
     assert core.update_action()[0] == "update_files"
-    monkeypatch.setattr("p2vr.core.download_and_stage", lambda *a, **k: None)
+    monkeypatch.setattr("pvr.core.download_and_stage", lambda *a, **k: None)
     core.update_mod(); wait(core)
     assert core.status(force=True).state == (ModState.DISABLED if switched_off else ModState.INSTALLED)
 
@@ -144,7 +144,7 @@ def test_mod_files_can_be_updated_once_the_mod_is_removed(core, game_dir, monkey
     assert core.update_action()[0] == "update_files"
 
     downloaded = []
-    monkeypatch.setattr("p2vr.core.download_and_stage", lambda release, dest, progress=None, cancel=None, **kw: downloaded.append(dest))
+    monkeypatch.setattr("pvr.core.download_and_stage", lambda release, dest, progress=None, cancel=None, **kw: downloaded.append(dest))
     assert core.perform("update_files")
     wait(core)
     assert downloaded == [paths.data_dir()]
@@ -162,7 +162,7 @@ def test_where_the_mod_files_are(tmp_path, monkeypatch, isolated_data_dir):
 
 
 def test_refuses_to_touch_files_while_game_runs(core, monkeypatch):
-    monkeypatch.setattr("p2vr.procs.snapshot", lambda: {"steam": True, "steamvr": True, "portal2": True})
+    monkeypatch.setattr("pvr.procs.snapshot", lambda: {"steam": True, "steamvr": True, "portal2": True})
     core.install()
     wait(core)
     assert core.status(force=True).state == ModState.NOT_INSTALLED
@@ -186,7 +186,7 @@ def test_a_slow_update_check_blocks_nothing(core, monkeypatch):
         gate.wait(10)
         raise UpdateError("offline")
 
-    monkeypatch.setattr("p2vr.core.fetch_bundle", slow)
+    monkeypatch.setattr("pvr.core.fetch_bundle", slow)
     assert core.check_update()
     assert core.checking and not core.busy
     assert not core.check_update()                  # one check at a time
@@ -209,7 +209,7 @@ def test_task_exception_is_reported_not_raised(core):
 
 
 def test_update_available_logic(core):
-    from p2vr.updater import ReleaseInfo
+    from pvr.updater import ReleaseInfo
     mk = lambda tag: ReleaseInfo(tag, tag, False, "", "m.zip", "u", 1, None, "")
     have = core.source_version()
     core.latest_release = mk(have)
@@ -219,8 +219,8 @@ def test_update_available_logic(core):
 
 
 def test_launcher_update_available_logic(core):
-    from p2vr import __version__
-    from p2vr.updater import ReleaseInfo
+    from pvr import __version__
+    from pvr.updater import ReleaseInfo
     mk = lambda tag: ReleaseInfo(tag, tag, False, "", "l.exe", "u", 1, None, "")
     assert not core.launcher_update_available()
     core.latest_launcher = mk(f"launcher-v{__version__}")

@@ -1,4 +1,4 @@
-// The mod's log: p2vr_mod.log in the Portal 2 folder (the game's working folder).
+// The mod's log: pvr_mod.log in the Portal 2 folder (the game's working folder).
 // Errors and warnings only, plus one line per game run so it is clear which run they belong to. Nothing per frame.
 #pragma once
 #include <cstdio>
@@ -16,8 +16,8 @@ inline void modLog(const char *tag, const std::string &text)
     const std::lock_guard<std::mutex> lock(mutex);
 
     std::error_code ec;
-    const auto size = std::filesystem::file_size("p2vr_mod.log", ec);
-    std::ofstream file("p2vr_mod.log", !ec && size > 512 * 1024 ? std::ios::trunc : std::ios::app);
+    const auto size = std::filesystem::file_size("pvr_mod.log", ec);
+    std::ofstream file("pvr_mod.log", !ec && size > 512 * 1024 ? std::ios::trunc : std::ios::app);
     if (!file) return;
 
     const std::time_t now = std::time(nullptr);

@@ -1,4 +1,4 @@
-# Portal 2 VR Complete. Copyright (C) 2026 EPOS05
+# Portal VR Complete. Copyright (C) 2026 EPOS05
 # SPDX-License-Identifier: GPL-3.0-only
 """Find Steam and the Portal 2 install folder, so users don't have to browse for it."""
 from __future__ import annotations
@@ -10,7 +10,7 @@ from typing import List, Optional
 
 from .vdf import parse_vdf
 
-log = logging.getLogger("p2vr.steam")
+log = logging.getLogger("pvr.steam")
 
 PORTAL2_APPID = "620"
 STEAMVR_APPID = "250820"

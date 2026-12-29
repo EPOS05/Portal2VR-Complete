@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-# Portal 2 VR Complete. Copyright (C) 2026 EPOS05
+# Portal VR Complete. Copyright (C) 2026 EPOS05
 # SPDX-License-Identifier: GPL-3.0-only
 """Build a ready-to-upload release:  python tools/build_release.py --launcher 4.3.0 --mod 0.5.0
 
-Builds the mod DLL, runs the tests, builds the launcher, writes release/Portal2VRComplete.zip and opens a filled-in
+Builds the mod DLL, runs the tests, builds the launcher, writes release/PortalVRComplete.zip and opens a filled-in
 GitHub release page. Run without options and it asks for the versions. --skip-dll reuses the DLL in modfiles/bin.
 It also refreshes the README screenshots in imgs/ (--skip-screenshots to leave them)."""
 import argparse
@@ -19,7 +19,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-INIT = ROOT / "launcher" / "p2vr" / "__init__.py"
+INIT = ROOT / "launcher" / "pvr" / "__init__.py"
 MODVER = ROOT / "modfiles" / "version.json"
 
 
@@ -101,16 +101,16 @@ def main():
              and not (f.name == "icon.png" or f.name.startswith("logo-"))]
     if extra:
         sys.exit("These pictures should not be in the release: " + ", ".join(str(f.relative_to(dist)) for f in extra))
-    with zipfile.ZipFile(out / "Portal2VRComplete.zip", "w", zipfile.ZIP_DEFLATED) as z:
-        for f in sorted((dist / "portal2_vr_complete").rglob("*")):
+    with zipfile.ZipFile(out / "PortalVRComplete.zip", "w", zipfile.ZIP_DEFLATED) as z:
+        for f in sorted((dist / "portal_vr_complete").rglob("*")):
             if f.is_file() and f.suffix not in (".log", ".pdb"):
                 z.write(f, f.relative_to(dist))
 
     tag = f"launcher-v{launcher}-mod-{mod}"
     page = f"https://github.com/{repo()}/releases/new?" + urllib.parse.urlencode({
         "tag": tag, "title": f"Launcher {launcher}, mod {mod[1:]}",
-        "body": "Download Portal2VRComplete.zip, unzip it and run portal2_vr_complete.exe."})
-    print(f"\nReady: {out / 'Portal2VRComplete.zip'}\nDrag that file onto the release page and press Publish release.\nCommit imgs/ too if the screenshots changed.\n{page}")
+        "body": "Download PortalVRComplete.zip, unzip it and run portal_vr_complete.exe."})
+    print(f"\nReady: {out / 'PortalVRComplete.zip'}\nDrag that file onto the release page and press Publish release.\nCommit imgs/ too if the screenshots changed.\n{page}")
     if os.name == "nt":
         os.startfile(out)
         webbrowser.open(page)

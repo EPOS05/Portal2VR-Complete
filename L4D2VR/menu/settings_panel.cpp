@@ -34,7 +34,7 @@ const Color kBlueLight = rgb(120, 200, 236);
 constexpr float kTitleH = 92.f;                    // the white title tab on top of the panel
 constexpr float kPanelTop = 92.f, kPanelBottom = 692.f;
 constexpr float kTabsY = 106.f, kTabH = 52.f;
-constexpr float kRowsTop = 176.f, kMainRowsTop = 232.f;   // the main menu starts below the logo
+constexpr float kRowsTop = 176.f, kMainRowsTop = 300.f;   // the main menu starts below the logo
 constexpr float kRowH = 60.f, kRowStride = 64.f;
 constexpr float kButtonsY = 708.f;
 constexpr float kPad = 34.f;
@@ -54,15 +54,63 @@ const Canvas& painted(int w, int h, int tabW, int tabH);        // further down
 Font& fontMedium() { static Font f(kBarlowRegular, kBarlowRegularSize); return f; }
 Font& fontBold()   { static Font f(kBarlowBold, kBarlowBoldSize); return f; }
 
+// The game's logo, a divider and the mod's own logo. Without the game's (not found), the mod's stands alone.
 const Canvas& logo()
 {
     static const Canvas picture = [] {
-        Canvas c(kLogoWidth, kLogoHeight);
+        Canvas own(kLogoWidth, kLogoHeight);
         int at = 0;
         for (size_t i = 0; i + 4 < sizeof(kLogoRle); i += 5)
             for (int n = 0; n < kLogoRle[i]; ++n, ++at)
-                c.set(at % kLogoWidth, at / kLogoWidth,
-                      Color{ kLogoRle[i + 1], kLogoRle[i + 2], kLogoRle[i + 3], kLogoRle[i + 4] });
+                own.set(at % kLogoWidth, at / kLogoWidth,
+                        Color{ kLogoRle[i + 1], kLogoRle[i + 2], kLogoRle[i + 3], kLogoRle[i + 4] });
+
+        Canvas c(SettingsPanel::kWidth - (int)kPad, 220);
+        c.clear(rgb(0, 0, 0, 0));
+        Picture game;
+        int x0 = 0, x1 = -1, y0 = 0, y1 = -1;              // the part of the texture that is not empty
+        if (loadGameLogo("portal2", game))
+        {
+            x0 = game.width; y0 = game.height;
+            for (int y = 0; y < game.height; ++y)
+                for (int x = 0; x < game.width; ++x)
+                    if (game.rgba[((size_t)y * game.width + x) * 4 + 3] > 8)
+                    {
+                        x0 = std::min(x0, x); x1 = std::max(x1, x);
+                        y0 = std::min(y0, y); y1 = std::max(y1, y);
+                    }
+        }
+        if (x1 <= x0 || y1 <= y0)
+        {
+            c.blit(own, 0, c.height() - kLogoHeight - 14);
+            return c;
+        }
+
+        // scale it to 560 wide, mixing the four nearest pixels, weighted by how solid each is
+        const int w = 560;
+        const float step = (x1 - x0 + 1) / (float)w;
+        const int h = std::min(212, (int)((y1 - y0 + 1) / step));
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x)
+            {
+                const float sx = std::max(0.f, x0 + (x + 0.5f) * step - 0.5f);
+                const float sy = std::max(0.f, y0 + (y + 0.5f) * step - 0.5f);
+                const int ix = (int)sx, iy = (int)sy;
+                float sum[4] = {};
+                for (int j = 0; j < 4; ++j)
+                {
+                    const int px = std::min(game.width - 1, ix + (j & 1)), py = std::min(game.height - 1, iy + (j >> 1));
+                    const float share = ((j & 1) ? sx - ix : 1 - (sx - ix)) * ((j >> 1) ? sy - iy : 1 - (sy - iy));
+                    const uint8_t* q = &game.rgba[((size_t)py * game.width + px) * 4];
+                    for (int k = 0; k < 3; ++k) sum[k] += share * q[3] * q[k];
+                    sum[3] += share * q[3];
+                }
+                if (sum[3] >= 1.f)
+                    c.set(x, 212 - h + y, Color{ (uint8_t)(sum[0] / sum[3]), (uint8_t)(sum[1] / sum[3]),
+                                                 (uint8_t)(sum[2] / sum[3]), (uint8_t)sum[3] });
+            }
+        c.fillRoundRect(w + 28, 70, 3, 130, 0, rgb(220, 224, 228, 150));
+        c.blit(own, w + 58, 220 - kLogoHeight - 22);
         return c;
     }();
     return picture;
@@ -393,7 +441,7 @@ const char* SettingsPanel::title() const
     switch (screen_)
     {
     case Screen::Home: return "PAUSED";
-    case Screen::Main: return "PORTAL 2 VR COMPLETE";
+    case Screen::Main: return "PORTAL VR COMPLETE";
     case Screen::Load: return "LOAD GAME";
     case Screen::NewGame: return "NEW GAME";
     case Screen::ConfirmQuit: return "Portal 2";

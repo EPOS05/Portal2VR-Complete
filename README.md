@@ -1,9 +1,9 @@
-<h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="imgs/banner-dark.png"><img src="imgs/banner-light.png" width="600" alt="Portal 2 VR Complete"></picture></h1>
+<h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="imgs/banner-dark.png"><img src="imgs/banner-light.png" width="600" alt="Portal VR Complete"></picture></h1>
 
 <p align="center"><b>Play Portal 2 in VR. A continuation of the Portal 2 VR mod with room-scale, reworked portals, VR menus and its own launcher.</b></p>
 
 <p align="center">
-<a href="https://github.com/EPOS05/Portal2VR-Complete/releases/latest/download/Portal2VRComplete.zip"><b>Download</b></a> ·
+<a href="https://github.com/EPOS05/PortalVR-Complete/releases/latest/download/PortalVRComplete.zip"><b>Download</b></a> ·
 <a href="#quick-start">Quick start</a> ·
 <a href="#controls">Controls</a> ·
 <a href="#features">Features</a> ·
@@ -15,7 +15,7 @@
 
 <p align="center"><img src="imgs/main-menu.png" width="800" alt="The VR main menu"></p>
 
-Portal 2 VR Complete picks up where [Gistix/portal2vr](https://github.com/Gistix/portal2vr) left off. You need Portal 2 on
+Portal VR Complete picks up where [Gistix/portal2vr](https://github.com/Gistix/portal2vr) left off. You need Portal 2 on
 Steam, SteamVR and an OpenVR headset with motion controllers.
 
 > This game contains flashing lights and fast motion sequences.
@@ -23,7 +23,9 @@ Steam, SteamVR and an OpenVR headset with motion controllers.
 > Always start the game with the `-insecure` launch option. Portal 2 doesn't appear to use VAC, but the flag is a cheap safety
 > measure while a modified DLL is loaded. The mod refuses to start without it.
 
-### Portal 2 VR Mod First 20 Minutes (YouTube video)
+### The original mod in action
+This is the [Portal 2 VR mod by Gistix](https://github.com/Gistix/portal2vr) in action. Portal VR Complete is built on it.
+
 [![Portal 2 VR Mod First 20 Minutes (YouTube)](https://img.youtube.com/vi/nQZ601kEDFI/0.jpg)](https://www.youtube.com/watch?v=nQZ601kEDFI)
 
 ## What's new compared with the original
@@ -39,12 +41,12 @@ Steam, SteamVR and an OpenVR headset with motion controllers.
 Several of these build on other community projects, listed in [Credits](#credits).
 
 ## Quick start
-1. Download **[Portal2VRComplete.zip](https://github.com/EPOS05/Portal2VR-Complete/releases/latest/download/Portal2VRComplete.zip)** and unzip it anywhere.
-2. Run `portal2_vr_complete.exe` and press **INSTALL VR MOD**. If it can't find Portal 2, press **BROWSE** and pick the folder first.
+1. Download **[PortalVRComplete.zip](https://github.com/EPOS05/PortalVR-Complete/releases/latest/download/PortalVRComplete.zip)** and unzip it anywhere.
+2. Run `portal_vr_complete.exe` and press **INSTALL VR MOD**. If it can't find Portal 2, press **BROWSE** and pick the folder first.
 3. Connect your headset and press **PLAY IN VR**.
 4. To recenter, press the left stick in.
 
-<p align="center"><img src="imgs/launcher-ready.png" width="480" alt="The Portal 2 VR Complete launcher"></p>
+<p align="center"><img src="imgs/launcher-ready.png" width="480" alt="The Portal VR Complete launcher"></p>
 
 * **Playing without VR:** set **VR mod switch** to **Disabled**, then start Portal 2 from Steam as usual.
 * **Updating:** when there is something newer, press **UPDATE**. The launcher updates only what changed (mod, launcher or
@@ -241,13 +243,14 @@ If the game is crashing, try:
 * Halfway through a portal, looking sideways, the gun and the portal's glow can vanish in one eye for a moment
 
 **Planned**
+* Portal 1 support
 * VR versions of Portal 2's other screens (co-op, community test chambers, options, add-ons), which are still flat
 
 ## Log files
 | Log | Where | What is in it |
 |---|---|---|
 | `launcher.log` | the launcher's `data` folder | what the launcher did, warnings and errors |
-| `p2vr_mod.log` | the Portal 2 folder | the VR mod's warnings and errors |
+| `pvr_mod.log` | the Portal 2 folder | the VR mod's warnings and errors |
 | `portal2_d3d9.log` | the Portal 2 folder | DXVK, the graphics layer (rewritten every game run) |
 
 ## Uninstall
@@ -274,21 +277,21 @@ dxvk/, thirdparty/   DXVK (our copy, see dxvk/CHANGES.md), MinHook (submodule), 
   never overwritten; new options are merged in.
 * **VR mod ON / OFF:** renames the mod's files to `*.vr_off` and back, so Portal 2 starts normally from Steam while it is off.
 * **Updates** (checked on start, or Advanced -> CHECK UPDATES): finds the newest GitHub release that has
-  `Portal2VRComplete.zip` and both versions in its tag, and compares the launcher and mod versions separately. Only the newer part is
+  `PortalVRComplete.zip` and both versions in its tag, and compares the launcher and mod versions separately. Only the newer part is
   applied (the whole zip is downloaded). Settings, logs and mod files live in the `data` folder next to the launcher exe (`launcher/data` when running from
   source, which git ignores).
 
 ```
 launcher/main.py              entry point
-launcher/p2vr/__init__.py     version and the GitHub repository (the one place to change if the repo moves)
-launcher/p2vr/ui/window.py    the window and its screens (plain Tk, drawn on a canvas in the game's menu style)
-launcher/p2vr/ui/textline.py  typing, cursor and selection in the launch options box
-launcher/p2vr/ui/tiles.py     the tile turn between those screens (the same as the VR menu's)
-launcher/p2vr/ui/raster.py    draws a picture of the window for the tiles to turn
-launcher/p2vr/core.py         UI-independent controller (state, tasks, launching)
-launcher/p2vr/installer.py    install / repair / uninstall / switch on+off
-launcher/p2vr/updater.py      GitHub release download, verification, staging
-launcher/p2vr/modconfig.py    comment-preserving config.txt editor
+launcher/pvr/__init__.py     version and the GitHub repository (the one place to change if the repo moves)
+launcher/pvr/ui/window.py    the window and its screens (plain Tk, drawn on a canvas in the game's menu style)
+launcher/pvr/ui/textline.py  typing, cursor and selection in the launch options box
+launcher/pvr/ui/tiles.py     the tile turn between those screens (the same as the VR menu's)
+launcher/pvr/ui/raster.py    draws a picture of the window for the tiles to turn
+launcher/pvr/core.py         UI-independent controller (state, tasks, launching)
+launcher/pvr/installer.py    install / repair / uninstall / switch on+off
+launcher/pvr/updater.py      GitHub release download, verification, staging
+launcher/pvr/modconfig.py    comment-preserving config.txt editor
 ```
 </details>
 
@@ -296,19 +299,19 @@ launcher/p2vr/modconfig.py    comment-preserving config.txt editor
 <summary><b>Building the mod and the launcher</b></summary>
 
 **Mod** (Windows, Visual Studio 2026 (platform toolset v145) with the "Desktop development with C++" workload)
-1. `git clone --recurse-submodules https://github.com/EPOS05/Portal2VR-Complete.git`
+1. `git clone --recurse-submodules https://github.com/EPOS05/PortalVR-Complete.git`
 2. Open `l4d2vr.sln`, set the configuration to **x86** Debug or Release.
 3. Build -> Build Solution. The post-build step copies `d3d9.dll` to `modfiles\bin\`.
 
 **Launcher** (Python 3.9+; `pip install -r requirements.txt` for Pillow, which draws the tile turn)
 ```
 cd launcher
-pip install -r requirements.txt   # Pillow, plus pytest + pyinstaller for tests and building
+pip install -r requirements.txt   # Pillow, plus pytest, pyinstaller and imageio-ffmpeg for tests, building and screenshots
 python main.py                    # run it
 python -m pytest tests            # installer, switch on/off, launching, updater, Steam detection, menu widget
-pyinstaller build.spec            # dist/portal2_vr_complete/ (a folder, zip it for the release; UPX is off on purpose: antivirus)
+pyinstaller build.spec            # dist/portal_vr_complete/ (a folder, zip it for the release; UPX is off on purpose: antivirus)
 ```
-**Release:** run `tools\BUILD RELEASE.bat`. It builds, tests, packages and refreshes the README screenshots in `imgs/`.
+**Release:** run `tools\BUILD RELEASE.bat`. It builds, tests, packages and refreshes the README screenshots in `imgs/`. The screenshots take the logo and menu backgrounds from your Portal 2 install.
 
 **Menu tests** (no headset or Windows needed)
 ```

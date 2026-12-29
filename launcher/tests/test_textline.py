@@ -1,7 +1,7 @@
-# Portal 2 VR Complete. Copyright (C) 2026 EPOS05
+# Portal VR Complete. Copyright (C) 2026 EPOS05
 # SPDX-License-Identifier: GPL-3.0-only
 """The keyboard handling of the launch options box."""
-from p2vr.ui.textline import TextLine
+from pvr.ui.textline import TextLine
 
 
 def press(line, *keys, **held):

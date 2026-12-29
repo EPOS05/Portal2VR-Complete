@@ -1,4 +1,4 @@
-# Portal 2 VR Complete. Copyright (C) 2026 EPOS05
+# Portal VR Complete. Copyright (C) 2026 EPOS05
 # SPDX-License-Identifier: GPL-3.0-only
 """Launcher settings: tolerant loading and atomic saving."""
 from __future__ import annotations
@@ -14,7 +14,7 @@ from typing import Optional, Tuple
 from . import paths
 from .fsutil import atomic_write_text
 
-log = logging.getLogger("p2vr.settings")
+log = logging.getLogger("pvr.settings")
 
 DEFAULT_LAUNCH_OPTIONS = (
     "-insecure -window -novid +mat_motion_blur_percent_of_screen_max 0 +mat_queue_mode 0 "

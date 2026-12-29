@@ -1,6 +1,6 @@
-# Portal 2 VR Complete. Copyright (C) 2026 EPOS05
+# Portal VR Complete. Copyright (C) 2026 EPOS05
 # SPDX-License-Identifier: GPL-3.0-only
-from p2vr.modconfig import OPTION_BY_KEY, OPTIONS, ConfigFile, coerce
+from pvr.modconfig import OPTION_BY_KEY, OPTIONS, ConfigFile, coerce
 
 
 def test_defaults_match_shipped_file(mod_source):

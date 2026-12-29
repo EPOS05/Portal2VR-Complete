@@ -15,7 +15,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageStat
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
@@ -23,6 +23,10 @@ MENU = REPO / "L4D2VR" / "menu"
 SOURCES = ["settings_panel.cpp", "save_list.cpp", "canvas.cpp"]
 # the pictures the README shows
 README_SHOTS = ["main-menu.png", "launcher-ready.png", "pause-menu.png", "pause-settings-1-comfort.png"]
+# the frames behind the menus, from the game's own videos: (file, seconds in)
+MAIN_VIDEO = ("menu_act01.bik", 2)
+PAUSE_VIDEO = ("attract01.bik", 28)
+FALLBACK = HERE / "MenuBG.png"      # used when a video can't be read
 PREV_WIDTH, GAP = 660, 40       # as in settings_panel.h: the previous screen is shown 660 panel pixels wide
 
 
@@ -57,16 +61,58 @@ def load(path: Path) -> Image.Image:
         return Image.frombytes("RGBA", (w, h), f.read())
 
 
-def background(path: Path, size) -> Image.Image:
+def ffmpeg_exe():
+    """ffmpeg reads Bink video: the one on the PATH, else the one the imageio-ffmpeg package brings."""
+    found = shutil.which("ffmpeg")
+    if found:
+        return found
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except (ImportError, RuntimeError):
+        return None
+
+
+def video_frame(game, video, build: Path):
+    """One frame of a video in the game's media folders, or None (with the reason printed)."""
+    name, seconds = video
+    ffmpeg = ffmpeg_exe()
+    found = sorted(game.glob(f"portal2*/media/{name}")) if game else []
+    if not ffmpeg or not found:
+        why = "ffmpeg is missing (pip install imageio-ffmpeg)" if not ffmpeg else f"{name} was not found"
+        print(f"WARNING: {why}, so MenuBG.png is used instead.")
+        return None
+    out = build / f"{Path(name).stem}.png"
+    # -ss after -i: decode from the start. Jumping into a Bink video gives grey frames, as each builds on the last.
+    subprocess.run([ffmpeg, "-loglevel", "error", "-y", "-i", str(found[0]), "-ss", str(seconds),
+                    "-frames:v", "1", str(out)])
+    if not out.is_file():
+        print(f"WARNING: no frame at {seconds} s of {name}, so MenuBG.png is used instead.")
+        return None
+    with Image.open(out) as img:
+        frame = img.convert("RGBA")
+    if max(ImageStat.Stat(frame.convert("L")).stddev) < 3:       # one flat colour: not a usable picture
+        print(f"WARNING: the frame at {seconds} s of {name} is blank, so MenuBG.png is used instead.")
+        return None
+    return frame
+
+
+def paused(img: Image.Image) -> Image.Image:
+    """The level as it looks behind the pause menu: blurred, mostly grey and darker."""
+    img = img.filter(ImageFilter.GaussianBlur(img.height / 150))
+    img = ImageEnhance.Color(img).enhance(0.3)
+    return ImageEnhance.Brightness(img).enhance(0.65)
+
+
+def background(img, size) -> Image.Image:
     """The background, scaled to cover `size` and cropped in the middle."""
-    img = Image.open(path).convert("RGBA")
     k = max(size[0] / img.width, size[1] / img.height)
     img = img.resize((round(img.width * k), round(img.height * k)), Image.LANCZOS)
     x, y = (img.width - size[0]) // 2, (img.height - size[1]) // 2
     return img.crop((x, y, x + size[0], y + size[1]))
 
 
-def scene(raw: Path, name: str, bg: Path, size) -> Image.Image:
+def scene(raw: Path, name: str, bg, size) -> Image.Image:
     """The panels laid out flat. The one in focus is always dead centre; the others sit left and right of it."""
     mid = load(raw / f"{name}.mid.rgba")
     reach = mid.width + 2 * (PREV_WIDTH + GAP)
@@ -96,7 +142,25 @@ def scene(raw: Path, name: str, bg: Path, size) -> Image.Image:
     return out.convert("RGB")
 
 
-def render_menus(out: Path, bg: Path, size) -> list:
+def find_game(given):
+    """The Portal 2 folder, for the game's logo and chapter pictures: --game, else found like the launcher does,
+    else asked for. None if there is none."""
+    sys.path.insert(0, str(REPO / "launcher"))
+    from pvr import steam
+
+    if given:
+        game = steam.normalize_game_dir(given)
+        if not game:
+            sys.exit(f"Portal 2 is not in {given}")
+        return game
+    game = steam.find_portal2()
+    if not game and sys.stdin and sys.stdin.isatty():
+        answer = input("Portal 2 not found. Paste its folder (Enter = skip): ").strip().strip('"')
+        game = steam.normalize_game_dir(answer) if answer else None
+    return game
+
+
+def render_menus(out: Path, override, size, game) -> list:
     made = []
     with tempfile.TemporaryDirectory() as tmp:
         build = Path(tmp)
@@ -104,13 +168,28 @@ def render_menus(out: Path, bg: Path, size) -> list:
         exe = compile_harness(build)
         raw = build / "raw"
         raw.mkdir()
-        subprocess.run([str(exe), str(raw)], check=True)
+        # run from the game's folder when there is one: the menu reads the game's logo and chapter pictures from it
+        subprocess.run([str(exe), str(raw)], check=True, cwd=game)
+        if override:
+            with Image.open(override) as img:
+                main_bg = pause_bg = img.convert("RGBA")
+        else:
+            main_bg = video_frame(game, MAIN_VIDEO, build)
+            pause_bg = video_frame(game, PAUSE_VIDEO, build)
+            if main_bg is None or pause_bg is None:
+                with Image.open(FALLBACK) as img:
+                    fallback = img.convert("RGBA")
+                main_bg = main_bg or fallback
+                pause_bg = pause_bg or fallback
+            # blurred at the size of the picture, so the video's own size doesn't change how strong it looks
+            pause_bg = paused(background(pause_bg, size))
         for mid in sorted(raw.glob("*.mid.rgba")):
             name = mid.name[:-len(".mid.rgba")]
             path = out / f"{name}.png"
             if name in ("extra-hint-icons", "extra-settings-tab", "extra-zoom-screen"):
                 load(mid).save(path)        # parts, not screens: keep them see-through
             else:
+                bg = pause_bg if name.startswith("pause") else main_bg
                 scene(raw, name, bg, size).save(path)
             made.append(path)
             print("  " + path.name)
@@ -137,17 +216,24 @@ def main() -> None:
     ap.add_argument("--menus", action="store_true", help="VR menus only")
     ap.add_argument("--launcher", action="store_true", help="launcher only")
     ap.add_argument("--readme", action="store_true", help="also copy the README's pictures into imgs/")
+    ap.add_argument("--game", type=Path, help="the Portal 2 folder, if it is not found by itself")
     ap.add_argument("--out", type=Path, default=HERE / "out")
-    ap.add_argument("--background", type=Path, default=HERE / "MenuBG.png")
+    ap.add_argument("--background", type=Path, help="a picture to use behind every menu, instead of the videos")
     ap.add_argument("--size", default="1920x1080", help="size of the in-game pictures")
     ap.add_argument("--launcher-scale", type=float, default=1.5)
     args = ap.parse_args()
     size = tuple(int(v) for v in args.size.lower().split("x"))
     args.out.mkdir(parents=True, exist_ok=True)
 
-    files, failed = [], False
+    files, failed, game = [], False, None
     if args.menus or not args.launcher:
-        files += render_menus(args.out, args.background, size)
+        game = find_game(args.game)
+        if game:
+            print(f"Portal 2: {game}")
+        else:
+            print("WARNING: no Portal 2 folder: no logo (--readme leaves main-menu.png alone).")
+        menus = render_menus(args.out, args.background, size, game)
+        files += menus
     if args.launcher or not args.menus:
         try:
             import launcher_shots
@@ -160,7 +246,7 @@ def main() -> None:
         print(f"\n{len(files)} pictures and sheet.png in {args.out}")
     if args.readme:
         for path in files:
-            if path.name in README_SHOTS:
+            if path.name in README_SHOTS and not (path.name == "main-menu.png" and not game):
                 shutil.copy2(path, REPO / "imgs" / path.name)
                 print(f"  imgs/{path.name} updated")
     sys.exit(1 if failed else 0)

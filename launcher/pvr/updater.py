@@ -1,6 +1,6 @@
-# Portal 2 VR Complete. Copyright (C) 2026 EPOS05
+# Portal VR Complete. Copyright (C) 2026 EPOS05
 # SPDX-License-Identifier: GPL-3.0-only
-"""Fetch the latest Portal 2 VR Complete mod release from GitHub and stage it safely.
+"""Fetch the latest Portal VR Complete mod release from GitHub and stage it safely.
 
 What it takes care of:
 * uses only the standard library (no `requests`),
@@ -30,16 +30,16 @@ from typing import Callable, Optional
 from . import GITHUB_RELEASES_API, __version__
 from .fsutil import safe_join
 
-log = logging.getLogger("p2vr.updater")
+log = logging.getLogger("pvr.updater")
 
 API_URL = GITHUB_RELEASES_API
 LAUNCHER_TAG_PREFIX = "launcher-"   # launcher releases are tagged launcher-v4.0.0, mod releases v0.3.0
 MARKER_FILE = "bin/d3d9.dll"          # a valid mod archive must contain this
 VERSION_FILE = "version.json"
-BUNDLE_NAME = "Portal2VRComplete.zip"
+BUNDLE_NAME = "PortalVRComplete.zip"
 # a release tag carries both versions, e.g. launcher-v4.3.0-mod-v0.5.0
 BUNDLE_TAG = re.compile(r"launcher-v(\d+(?:\.\d+)*)-mod-(v\d+(?:\.\d+)*(?:-[\w.]+)?)", re.IGNORECASE)
-EXE_NAME = "portal2_vr_complete.exe"
+EXE_NAME = "portal_vr_complete.exe"
 
 ProgressCb = Callable[[float, str], None]
 
@@ -67,7 +67,7 @@ class ReleaseInfo:
 
 def _headers() -> dict:
     return {
-        "User-Agent": f"Portal2VRComplete/{__version__}",
+        "User-Agent": f"PortalVRComplete/{__version__}",
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
     }
@@ -206,7 +206,7 @@ def download_and_stage(release: ReleaseInfo, dest_root: Path, progress: Optional
 
         root = _find_mod_root(staging)
         if root is None:
-            raise UpdateError(f"The archive does not look like the Portal 2 VR Complete mod ({MARKER_FILE} missing).")
+            raise UpdateError(f"The archive does not look like the Portal VR Complete mod ({MARKER_FILE} missing).")
         (root / VERSION_FILE).write_text(json.dumps({"tag": release.tag}), encoding="utf-8")
 
         # swap in: new -> modfiles, keeping the old one until the move succeeded

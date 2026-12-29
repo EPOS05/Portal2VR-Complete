@@ -1,4 +1,4 @@
-# Portal 2 VR Complete. Copyright (C) 2026 EPOS05
+# Portal VR Complete. Copyright (C) 2026 EPOS05
 # SPDX-License-Identifier: GPL-3.0-only
 """The launcher's menu canvas: clicks must land even while the status refresh keeps rebuilding the rows, and pointing
 at things must not repaint everything (that made the Advanced dialog's entry flicker)."""
@@ -6,7 +6,7 @@ import pytest
 
 tk = pytest.importorskip("tkinter")
 
-from p2vr.ui.window import GameMenu, MenuButton, MenuRow
+from pvr.ui.window import GameMenu, MenuButton, MenuRow
 
 
 @pytest.fixture
@@ -116,8 +116,8 @@ def test_changed_value_repaints_only_that_row(root):
 def test_advanced_reset_options_restores_every_option(root):
     """RESET OPTIONS used to touch only the launch options text, so with default text nothing seemed to happen."""
     from types import SimpleNamespace
-    from p2vr.settings import Settings
-    from p2vr.ui.window import AdvancedScreen
+    from pvr.settings import Settings
+    from pvr.ui.window import AdvancedScreen
 
     s = Settings(launch_options="-foo", launch_mode="steam", check_updates_on_start=False,
                  include_prereleases=False, keep_vr_settings=False)

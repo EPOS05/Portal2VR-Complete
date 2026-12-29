@@ -1,4 +1,4 @@
-# Portal 2 VR Complete. Copyright (C) 2026 EPOS05
+# Portal VR Complete. Copyright (C) 2026 EPOS05
 # SPDX-License-Identifier: GPL-3.0-only
 """The tile turn between the screens."""
 import time
@@ -9,7 +9,7 @@ import pytest
 tk = pytest.importorskip("tkinter")
 Image = pytest.importorskip("PIL.Image")
 
-from p2vr.ui.tiles import TileWipe, Turn
+from pvr.ui.tiles import TileWipe, Turn
 
 BG = (20, 24, 29)
 
@@ -71,8 +71,8 @@ def test_finish_and_restart_never_lose_a_swap(root):
 def test_the_picture_of_the_window_matches_the_window(root):
     """Any difference shows as things jumping when a turn starts."""
     from PIL import ImageChops, ImageGrab
-    from p2vr.ui import raster
-    from p2vr.ui.window import Caption, GameMenu, MenuButton, MenuRow
+    from pvr.ui import raster
+    from pvr.ui.window import Caption, GameMenu, MenuButton, MenuRow
 
     menu = GameMenu(root, 600, 1.0, "STATUS")
     menu.pack()
@@ -93,8 +93,8 @@ def test_the_picture_of_the_window_matches_the_window(root):
 
 
 def test_text_box_is_there_from_the_start_and_keeps_long_text_inside(root):
-    from p2vr.ui import raster
-    from p2vr.ui.window import GameMenu, MenuRow, TextBox
+    from pvr.ui import raster
+    from pvr.ui.window import GameMenu, MenuRow, TextBox
 
     menu = GameMenu(root, 600, 1.0, "ADVANCED")
     menu.pack()
@@ -112,8 +112,8 @@ def test_text_box_is_there_from_the_start_and_keeps_long_text_inside(root):
 def test_text_box_looks_the_same_on_screen_and_in_the_tile_turn(root, focused):
     """Otherwise its text shifts when a turn starts or ends."""
     from PIL import ImageChops, ImageGrab
-    from p2vr.ui import raster
-    from p2vr.ui.window import TextBox
+    from pvr.ui import raster
+    from pvr.ui.window import TextBox
 
     box = TextBox(root, ("DejaVu Sans", -21), "-insecure -novid -width 1920")
     box.BLINK_MS = 60000                                    # the caret holds still
@@ -147,7 +147,7 @@ def test_text_box_looks_the_same_on_screen_and_in_the_tile_turn(root, focused):
 
 
 def test_text_box_types_copies_and_pastes(root):
-    from p2vr.ui.window import TextBox
+    from pvr.ui.window import TextBox
 
     box = TextBox(root, ("DejaVu Sans", -21), "-novid")
     box.place(x=0, y=0, width=300, height=34)

@@ -402,7 +402,7 @@ FodyWeavers.xsd
 !modfiles/portal2_dlc3/maps/soundcache/_master.cache
 
 
-# Portal 2 VR Complete: build output and private work files
+# Portal VR Complete: build output and private work files
 /release/
 /build_out/
 /work/

@@ -37,7 +37,7 @@ Game::Game()
     if (Offset::anyMissing)
     {
         // A game update moved something the mod needs. Leave the game untouched: it plays flat instead of crashing.
-        errorMsg("This Portal 2 version is not supported yet, so VR is off.\nSee p2vr_mod.log in the Portal 2 folder.");
+        errorMsg("This Portal 2 version is not supported yet, so VR is off.\nSee pvr_mod.log in the Portal 2 folder.");
         return;
     }
 

@@ -46,7 +46,7 @@ inline std::string readVpk(const std::string& dir, const std::string& folder, co
 }
 
 // The largest picture of a one-frame .vtf (the last thing in the file): DXT1, DXT5 or plain 24/32 bits.
-inline bool decodeVtf(const std::string& d, Picture& out)
+inline bool decodeVtf(const std::string& d, Picture& out, bool keepAlpha = false)
 {
     if (d.size() < 64 || d.compare(0, 4, std::string("VTF\0", 4)) != 0) return false;
     const uint8_t* u = reinterpret_cast<const uint8_t*>(d.data());
@@ -67,6 +67,8 @@ inline bool decodeVtf(const std::string& d, Picture& out)
         const bool bgr = format != 0;
         for (size_t i = 0; i < (size_t)w * h; ++i)
             for (int c = 0; c < 3; ++c) out.rgba[i * 4 + c] = p[i * bytes + (bgr ? 2 - c : c)];
+        if (keepAlpha && (format == 0 || format == 12))
+            for (size_t i = 0; i < (size_t)w * h; ++i) out.rgba[i * 4 + 3] = p[i * 4 + 3];
         return true;
     }
     for (int by = 0; by < h; by += 4)
@@ -114,6 +116,15 @@ inline void trimPadding(Picture& p)
     p.rgba.swap(cut);
     p.width = w;
     p.height = h;
+}
+
+// The title Portal 2's own main menu shows, with its transparency.
+inline bool loadGameLogo(const std::string& gameDir, Picture& out)
+{
+    std::ifstream loose(gameDir + "/materials/vgui/portal2logo.vtf", std::ios::binary);
+    std::string data((std::istreambuf_iterator<char>(loose)), std::istreambuf_iterator<char>());
+    if (data.empty()) data = readVpk(gameDir, "materials/vgui", "portal2logo", "vtf");
+    return decodeVtf(data, out, true);
 }
 
 // chapter counts from 0

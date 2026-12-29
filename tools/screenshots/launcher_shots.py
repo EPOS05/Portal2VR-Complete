@@ -12,10 +12,10 @@ def render(repo: Path, out: Path, scale: float) -> list:
     import sys
     sys.path.insert(0, str(repo / "launcher"))
     import tkinter as tk
-    from p2vr.core import LogLine
-    from p2vr.installer import ModState, ModStatus
-    from p2vr.settings import Settings
-    from p2vr.ui import raster, window
+    from pvr.core import LogLine
+    from pvr.installer import ModState, ModStatus
+    from pvr.settings import Settings
+    from pvr.ui import raster, window
 
     if raster is None or window.raster is None:
         raise RuntimeError("Pillow is required")

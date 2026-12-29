@@ -1,4 +1,4 @@
-# Portal 2 VR Complete. Copyright (C) 2026 EPOS05
+# Portal VR Complete. Copyright (C) 2026 EPOS05
 # SPDX-License-Identifier: GPL-3.0-only
 """The tile turn between two screens: the same one as in the VR menu (L4D2VR/menu/assemble.h), with the same timing.
 

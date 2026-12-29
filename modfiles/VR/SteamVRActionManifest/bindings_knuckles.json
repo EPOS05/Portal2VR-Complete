@@ -289,7 +289,7 @@
    "category" : "steamvr_input",
    "controller_type" : "knuckles",
    "description" : "",
-   "name" : "Default Portal 2 VR Complete bindings for Index Controllers",
+   "name" : "Default Portal VR Complete bindings for Index Controllers",
    "options" : {},
    "simulated_actions" : []
 }
