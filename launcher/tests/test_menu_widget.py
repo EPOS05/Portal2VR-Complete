@@ -116,22 +116,27 @@ def test_changed_value_repaints_only_that_row(root):
 def test_advanced_reset_options_restores_every_option(root):
     """RESET OPTIONS used to touch only the launch options text, so with default text nothing seemed to happen."""
     from types import SimpleNamespace
+    from pvr.games import PORTAL2
     from pvr.settings import Settings
     from pvr.ui.window import AdvancedScreen
 
     s = Settings(launch_options="-foo", launch_mode="steam", check_updates_on_start=False,
-                 include_prereleases=False, keep_vr_settings=False)
+                 keep_vr_settings=False)
     win = SimpleNamespace(root=root, px=lambda v: int(v), scale=1.0, width=720, _draw_header=lambda c, m: 18,
+                          scene=lambda title, parent=None, **_: GameMenu(parent, 720, 1.0, title),
                           back=lambda: None,
-                          core=SimpleNamespace(settings=s, game_dir=None, update_setting=lambda *a: None, busy=False,
+                          core=SimpleNamespace(settings=s, game_dir=None, game=PORTAL2,
+                                               launch_options=lambda: s.launch_options,
+                                               launch_options_key=lambda: "launch_options", update_setting=lambda *a: None, busy=False,
                                                latest_release=None, latest_launcher=None,
-                                               update_available=lambda: False, launcher_update_available=lambda: False, checking=False))
+                                               update_available=lambda: False, launcher_update_available=lambda: False, checking=False,
+                                               procs={}, mod_in_game=lambda: False))
     dlg = AdvancedScreen(win)
-    assert dlg.vals == {"steam": True, "check": False, "pre": False, "keep": False}
+    assert dlg.vals == {"steam": True, "check": False, "keep": False}
     dlg.reset()
     d = Settings()
     assert dlg.entry.get() == d.launch_options
-    assert dlg.vals == {"steam": False, "check": True, "pre": True, "keep": True}
+    assert dlg.vals == {"steam": False, "check": True, "keep": True}
     dlg.destroy()
 
 

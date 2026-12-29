@@ -36,7 +36,7 @@ static void click(menu::SettingsPanel& p, const menu::SettingsPanel::Hit& h)
 // Moves onto row `r` and pulls the trigger.
 static void clickRow(menu::SettingsPanel& p, int r)
 {
-    p.pointerMove(400, (p.screen() == menu::SettingsPanel::Screen::Main ? 232.f : 176.f) + r * 64 + 30);
+    p.pointerMove(400, (p.screen() == menu::SettingsPanel::Screen::Main ? 300.f : 176.f) + r * 64 + 30);
     p.pointerDown();
     p.pointerUp();
 }
@@ -62,7 +62,7 @@ static void staleRowTests()
     CHECK(p.screen() == Panel::Screen::Settings && rowsInPlace(176));
     CHECK(p.back());
     p.update();
-    CHECK(p.screen() == Panel::Screen::Main && rowsInPlace(232));
+    CHECK(p.screen() == Panel::Screen::Main && rowsInPlace(300));
 }
 
 static void pauseMenuTests()

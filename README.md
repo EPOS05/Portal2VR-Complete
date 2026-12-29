@@ -5,6 +5,7 @@
 <p align="center">
 <a href="https://github.com/EPOS05/PortalVR-Complete/releases/latest/download/PortalVRComplete.zip"><b>Download</b></a> ·
 <a href="#quick-start">Quick start</a> ·
+<a href="#portal-early-version">Portal (early version)</a> ·
 <a href="#controls">Controls</a> ·
 <a href="#features">Features</a> ·
 <a href="#the-vr-menus">VR menus</a> ·
@@ -46,9 +47,11 @@ Several of these build on other community projects, listed in [Credits](#credits
 3. Connect your headset and press **PLAY IN VR**.
 4. To recenter, press the left stick in.
 
-<p align="center"><img src="imgs/launcher-ready.png" width="480" alt="The Portal VR Complete launcher"></p>
+**Portal (the first game)** is supported too, as an early version: see [Portal (early version)](#portal-early-version).
 
-* **Playing without VR:** set **VR mod switch** to **Disabled**, then start Portal 2 from Steam as usual.
+<p align="center"><img src="imgs/launcher-ready.png" width="640" alt="The Portal VR Complete launcher"></p>
+
+* **Playing without VR:** set **VR mod** to **Disabled**, then start Portal 2 from Steam as usual.
 * **Updating:** when there is something newer, press **UPDATE**. The launcher updates only what changed (mod, launcher or
   both), keeps your settings and backups, reinstalls the mod if it was installed, and restarts itself if the launcher changed.
 
@@ -63,6 +66,49 @@ Several of these build on other community projects, listed in [Credits](#credits
    ```
 3. Load into a chapter.
 </details>
+
+## Portal (early version)
+The same mod for the first Portal, built from the same source. You need Portal on Steam. The sections after this one
+describe the Portal 2 version unless they say otherwise.
+
+To play, click the **Portal** tab in the launcher, press **INSTALL VR MOD**, then **PLAY IN VR**.
+
+**Meant to work:** stereo view with head tracking, the portal gun in your hand, portals fired from your hand, picking up
+and carrying, walking and turning with the sticks, the view turning through portals, controller bindings, vibration, and
+the aim dot or laser. It is early, so expect rough edges.
+
+**Not in the Portal version yet.** These are switched off in the mod, so changing them in `config.txt` does nothing:
+
+* Room-scale walking, and walking through portals in your room (`RoomScale`, `RoomScalePortals`)
+* Walls stopping the gun (`GunCollision`)
+* The VR main and pause menus (`PauseMenuVR`, `MenuDistance`). Portal's own menus are shown on a panel, with a
+  **VR SETTINGS** tab next to them
+* Physical crouching and crouch compensation (`PhysicalCrouch`, `CrouchDepth`)
+* Landing vibration
+* The GAME page of VR settings
+
+**Known issues**
+
+* **Use Defaults** in VR settings crashes the game. Don't press it for now.
+* Ceiling portals: going through while looking level or down has a delay of about 0.2 seconds before you see the far side.
+
+<details>
+<summary>Manual install and removal (without the launcher)</summary>
+
+1. Copy the *contents* of [`modfiles_portal1/`](modfiles_portal1) into the Portal folder (the one with `hl2.exe`).
+2. Set these Steam launch options (without `-insecure` the game closes at once):
+
+   ```
+   -insecure -window -novid +mat_motion_blur_percent_of_screen_max 0 +mat_queue_mode 0 +mat_vsync 0 +mat_antialias 0 +mat_grain_scale_override 0 -width 1280 -height 720
+   ```
+3. Start SteamVR, then Portal.
+
+To remove it, delete `bin\d3d9.dll`, `bin\openvr_api.dll`, the `VR` folder, `portal\custom\hdportalgun` and
+`portal\custom\pvr_laser` from the Portal folder.
+</details>
+
+**Reporting a problem:** include `pvr_mod.log` from the Portal folder, and say where it stopped: before the menu, while
+loading a level, or in the level.
 
 ## Controls
 The default bindings on Touch-style controllers, with Index where it differs. SteamVR's binding screen can change them.
@@ -237,24 +283,25 @@ If the game is crashing, try:
 
 ## Known issues and plans
 **Known issues**
+* Portal has its own list under [Portal (early version)](#portal-early-version)
 * Built on an older DXVK (1.10.1, the graphics layer); moving to a newer one is a possible upgrade
 * The game has to run with multicore rendering off (`+mat_queue_mode 0`), so the CPU is underused. `FastSubmit` wins back
   some frame rate
 * Halfway through a portal, looking sideways, the gun and the portal's glow can vanish in one eye for a moment
 
 **Planned**
-* Portal 1 support
+* Portal 1: more of the VR features (room-scale, VR menus, walking through portals in your room)
 * VR versions of Portal 2's other screens (co-op, community test chambers, options, add-ons), which are still flat
 
 ## Log files
 | Log | Where | What is in it |
 |---|---|---|
 | `launcher.log` | the launcher's `data` folder | what the launcher did, warnings and errors |
-| `pvr_mod.log` | the Portal 2 folder | the VR mod's warnings and errors |
+| `pvr_mod.log` | the game's folder (Portal 2 or Portal) | the VR mod's warnings and errors |
 | `portal2_d3d9.log` | the Portal 2 folder | DXVK, the graphics layer (rewritten every game run) |
 
 ## Uninstall
-1. In the launcher press **REMOVE VR MOD** (it removes the mod from your Portal 2 folder).
+1. In the launcher pick the game and press **Remove VR mod** (it removes the mod from the chosen game's folder; do it once for each game).
 2. Delete the launcher folder. Its settings, logs and downloaded files are all in there.
 
 ## For developers
@@ -266,6 +313,7 @@ If the game is crashing, try:
 L4D2VR/      the mod (C++, Visual Studio). Building it copies d3d9.dll into modfiles/bin
   menu/      the in-game VR menus and settings panel (renderer, transition, config patcher, save list, tests)
 modfiles/    exactly what gets installed into the Portal 2 folder (d3d9.dll, VR/config.txt, DLC vpk, ...)
+modfiles_portal1/   the same for the Portal (1) folder
 imgs/        icon and logo (launcher and exe) and the README screenshots
 tools/       the release script (BUILD RELEASE.bat) and the screenshot maker (screenshots/)
 launcher/    the Python launcher: installs / updates modfiles, switches the mod on or off, starts VR
@@ -273,9 +321,10 @@ dxvk/, thirdparty/   DXVK (our copy, see dxvk/CHANGES.md), MinHook (submodule), 
 ```
 
 ### How the launcher works
-* **Install / update / remove:** copies the files of `modfiles/` into the Portal 2 folder, verified by hash. `VR/config.txt` is
-  never overwritten; new options are merged in.
-* **VR mod ON / OFF:** renames the mod's files to `*.vr_off` and back, so Portal 2 starts normally from Steam while it is off.
+* **Game:** the two tabs on the launcher's panel choose Portal or Portal 2. Each has its own folder, launch options and saved VR settings.
+* **Install / update / remove:** copies the files of `modfiles/` (Portal: `modfiles_portal1/`) into the game folder, verified by hash. `VR/config.txt` is
+  never overwritten; new options are merged in. An update is applied to every game the mod is installed in.
+* **VR mod ON / OFF:** renames the mod's files to `*.vr_off` and back, so the game starts normally from Steam while it is off.
 * **Updates** (checked on start, or Advanced -> CHECK UPDATES): finds the highest-versioned GitHub release that has
   `PortalVRComplete.zip` and a tag like `launcher-vX.Y.Z-mod-vX.Y.Z` or `vX.Y.Z` (one number for both), and compares the launcher and mod versions separately. Only the newer part is
   applied (the whole zip is downloaded). Settings, logs and mod files live in the `data` folder next to the launcher exe (`launcher/data` when running from
@@ -301,7 +350,9 @@ launcher/pvr/modconfig.py    comment-preserving config.txt editor
 **Mod** (Windows, Visual Studio 2026 (platform toolset v145) with the "Desktop development with C++" workload)
 1. `git clone --recurse-submodules https://github.com/EPOS05/PortalVR-Complete.git`
 2. Open `l4d2vr.sln`, set the configuration to **x86** Debug or Release.
-3. Build -> Build Solution. The post-build step copies `d3d9.dll` to `modfiles\bin\`.
+3. Build -> Build Solution. The post-build step copies `d3d9.dll` to `modfiles\bin\`. For Portal, run `tools\BUILD PORTAL1.bat`
+   (into `modfiles_portal1\bin\`). After a Portal game update, check the addresses in
+   `L4D2VR/portal1/offsets_portal1.h` with `tools/portal1/verify.py` (usage at the top of that file).
 
 **Launcher** (Python 3.9+; `pip install -r requirements.txt` for Pillow, which draws the tile turn)
 ```
@@ -320,10 +371,12 @@ pyinstaller build.spec            # dist/portal_vr_complete/ (a folder, zip it f
 | `modfiles/version.json` | Which release did these files come from? | Updating the mod |
 | `modfiles/mod_version.json` | What's the mod's own number? | Showing people |
 
+`modfiles_portal1/` has the same two files for Portal; its `version.json` appears with the first release that includes it.
+
 Another game's files go in `data/modfiles_<game>` in the release zip, and the folder's name goes in `EXTRA_MOD_FOLDERS`
 (`launcher/pvr/paths.py`). Updates then keep it, and the launcher offers to download it when it is missing.
 
-`BUILD RELEASE.bat` writes all three. Neither `.json` file is copied into the game.
+`BUILD RELEASE.bat` writes all of them. Neither `.json` file is copied into the game.
 
 **Menu tests** (no headset or Windows needed)
 ```

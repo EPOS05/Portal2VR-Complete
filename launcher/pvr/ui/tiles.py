@@ -80,19 +80,31 @@ class Turn:
     """The frames of one change. `frame(t)` for t from 0 to 1."""
 
     def __init__(self, before: "Image.Image", after: "Image.Image", plate: Optional[Box], tile: int,
-                 origin: Tuple[int, int], closing: bool, background: Tuple[int, int, int]) -> None:
-        self.before, self.after, self.tile, self.background = before, after, tile, background
+                 origin: Tuple[int, int], closing: bool, background: Tuple[int, int, int],
+                 backdrop: Optional["Image.Image"] = None, whole: bool = True) -> None:
+        """With `whole` False only the dialog's tiles (and any that differ) turn, not the whole scene.
+        `backdrop` is the picture behind both screens: what matches it counts as empty, and stays put behind
+        the turning tiles. Without one that is the plain `background` colour."""
+        self.before, self.after, self.tile = before, after, tile
         w, h = before.size
         x0, y0 = origin[0] % tile - tile, origin[1] % tile - tile          # tiles lie on the plate's grid
         cols, rows = (w - x0 + tile - 1) // tile, (h - y0 + tile - 1) // tile
         changed = ImageChops.difference(before, after)
-        flat = Image.new("RGB", before.size, background)
+        flat = (backdrop.convert("RGB") if backdrop is not None and backdrop.size == before.size
+                else Image.new("RGB", before.size, background))
+        self.flat = flat
         used = [ImageChops.difference(s, flat) for s in (before, after)]
         boxes = {(c, r): (x0 + c * tile, y0 + r * tile, x0 + (c + 1) * tile, y0 + (r + 1) * tile)
                  for c in range(cols) for r in range(rows)}
         turning = {cell for cell, box in boxes.items() if changed.crop(box).getbbox()}
         bare = {cell for cell, box in boxes.items() if not any(u.crop(box).getbbox() for u in used)}
-        if plate:           # as in the game: every tile of the dialog, changed or not, and empty ones all around it
+        if backdrop is not None:            # a whole scene: every tile turns, one even sweep from corner to corner
+            if whole or not plate:
+                turning = set(boxes)
+            else:
+                turning |= {cell for cell, (a, b, d, e) in boxes.items()
+                            if a < plate[2] and d > plate[0] and b < plate[3] and e > plate[1]}
+        elif plate:         # as in the game: every tile of the dialog, changed or not, and empty ones all around it
             for (c, r), (a, b, d, e) in boxes.items():
                 if a < plate[2] and d > plate[0] and b < plate[3] and e > plate[1]:
                     turning.add((c, r))
@@ -105,39 +117,44 @@ class Turn:
         for cell in turning:
             box = boxes[cell]
             faces = []
+            behind = flat.crop(box)
+            if box[2] > w or box[3] > h or box[0] < 0 or box[1] < 0:
+                behind = Image.new("RGB", (tile, tile), background)
+                behind.paste(flat, (-box[0], -box[1]))
             for screen, difference in zip((before, after), used):
                 rgb = screen.crop(box)
                 if box[2] > w or box[3] > h or box[0] < 0 or box[1] < 0:   # past the window: background
-                    rgb = Image.new("RGB", (tile, tile), background)
+                    rgb = behind.copy()
                     rgb.paste(screen, (-box[0], -box[1]))
-                r_, g_, b_ = ImageChops.difference(rgb, Image.new("RGB", (tile, tile), background)).split()
+                r_, g_, b_ = ImageChops.difference(rgb, behind).split()
                 mask = ImageChops.lighter(ImageChops.lighter(r_, g_), b_).point(lambda v: 255 if v else 0)
                 rgba = rgb.convert("RGBA")
-                rgba.putalpha(mask)                                        # nothing on it: turns as a black tile
+                if backdrop is None:
+                    rgba.putalpha(mask)                                    # nothing on it: turns as a black tile
                 faces.append(rgba)
             empty = faces[0].getchannel("A").getbbox() is None and faces[1].getchannel("A").getbbox() is None
             start = (1.0 - TURN) * (diagonal[cell] - first) / max(1, last - first)
-            self.tiles.append((box, faces, start, 0.6 if empty else 0.95))
+            self.tiles.append((box, faces, start, 0.6 if empty else 0.95, behind))
 
     def frame(self, t: float) -> "Image.Image":
         out = self.before.copy()
         size = self.tile
         turning = []
-        for box, faces, start, strength in self.tiles:          # the flat ones first: turning tiles lie over them
+        for box, faces, start, strength, behind in self.tiles:          # the flat ones first: turning tiles lie over them
             p = min(1.0, max(0.0, (t - start) / TURN))
             if p >= 1.0:
                 out.paste(self.after.crop(box) if box[2] <= out.width and box[3] <= out.height and min(box) >= 0
                           else faces[1].convert("RGB"), box[:2])
             elif p > 0.0:
-                turning.append((box, faces, p, strength))
+                turning.append((box, faces, p, strength, behind))
         black = Image.new("RGB", (size, size), (0, 0, 0))
         shapes: dict = {}                    # tiles on one diagonal are equally far: worked out once between them
-        for box, faces, p, strength in turning:
+        for box, faces, p, strength, behind in turning:
             if (p, strength) not in shapes:
                 shapes[p, strength] = _shape(size, p, strength)
             back, quad, light = shapes[p, strength]
             face = faces[0] if p < 0.5 else faces[1]
-            tile = Image.new("RGB", (size, size), self.background)
+            tile = behind.copy()
             tile.paste(black, (0, 0), back)
             shown = face.transform((size, size), Image.Transform.QUAD, quad, Image.Resampling.BILINEAR)
             tile.paste(shown.convert("RGB").point(light), (0, 0), shown.getchannel("A"))
@@ -164,7 +181,8 @@ class TileWipe:
             self.root.tk.call("raise", str(self.overlay))       # Canvas.lift() would raise canvas items instead
 
     def start(self, swap: Callable[[], None], back: bool = False,
-              plate: Callable[[], Optional[Box]] = lambda: None, origin: Tuple[int, int] = (0, 0)) -> None:
+              plate: Callable[[], Optional[Box]] = lambda: None, origin: Tuple[int, int] = (0, 0),
+              backdrop: Optional["Image.Image"] = None, whole: bool = True) -> None:
         """Call `swap` (which changes the screen) and turn the tiles from the old picture to the new one.
         `plate` gives the dialog's box of the screen that has one: going back it is asked before the change."""
         self.finish()                                   # one at a time: the previous one lands first
@@ -193,7 +211,7 @@ class TileWipe:
                 box = plate()
             bg = self.root.winfo_rgb(self.root.cget("bg"))
             self._turn = Turn(before, after, box, max(8, int(round(TILE * self.scale))), origin, back,
-                              tuple(v >> 8 for v in bg))
+                              tuple(v >> 8 for v in bg), backdrop, whole)
         except Exception:                               # never let a picture stand in the way of the screen
             self.finish()
             return

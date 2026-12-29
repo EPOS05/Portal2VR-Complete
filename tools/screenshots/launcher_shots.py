@@ -15,6 +15,7 @@ def render(repo: Path, out: Path, scale: float) -> list:
     from pvr import __version__
     from pvr.components import read_mod_version
     from pvr.core import LogLine
+    from pvr.games import PORTAL1, PORTAL2
     from pvr.installer import ModState, ModStatus
     from pvr.settings import Settings
     from pvr.ui import raster, window
@@ -33,11 +34,12 @@ def render(repo: Path, out: Path, scale: float) -> list:
 
     class FakeCore:
         def __init__(self, state=ModState.INSTALLED, game=True, missing=(), update=False, busy=None, running=False,
-                     steamvr=True, log="Ready to play."):
+                     steamvr=True, log="Ready to play.", current=PORTAL2):
+            self.game = current
             self.state, self.missing, self.update, self.busy = state, list(missing), update, busy
-            self.game_dir = Path(r"C:\Program Files (x86)\Steam\steamapps\common\Portal 2") if game else None
+            self.game_dir = Path(r"C:\Program Files (x86)\Steam\steamapps\common") / current.install_dir if game else None
             self.settings = Settings()
-            self.procs = {"steam": True, "steamvr": steamvr, "portal2": running}
+            self.procs = {"steam": True, "steamvr": steamvr, current.key: running}
             self.checking, self.update_error = False, None
             self.progress, self.progress_text = (0.62, "Downloading the VR mod... 62%") if busy else (None, "")
             self.latest_launcher = None
@@ -45,16 +47,29 @@ def render(repo: Path, out: Path, scale: float) -> list:
             self.log_lines = deque([LogLine(time.mktime((2026, 12, 28, 19, 2, 0, 0, 0, -1)), "ok", log)])
             self.log_version, self._lock = 1, threading.RLock()
 
+        def source_dir(self, game=None):
+            return repo / (game or self.game).mod_folder
+
+        def source_version(self, game=None):
+            return release
+
         def status(self, force=False):
             installed = self.state not in (ModState.NOT_INSTALLED, ModState.NO_GAME)
+            shown = number if self.game == PORTAL2 else read_mod_version(repo / self.game.mod_folder)
             return ModStatus(self.state, release if installed else None, release, self.missing,
-                             installed_mod=number if installed else "", source_mod=number)
+                             installed_mod=shown if installed else "", source_mod=shown)
 
         def update_available(self):
             return self.update
 
         def launcher_update_available(self):
             return False
+
+        def launch_options(self):
+            return self.settings.launch_options
+
+        def path_of(self, game):
+            return str(self.game_dir or "")
 
         def mod_in_game(self):
             return self.state in (ModState.INSTALLED, ModState.DISABLED, ModState.NEEDS_UPDATE)
@@ -74,6 +89,7 @@ def render(repo: Path, out: Path, scale: float) -> list:
 
     scenes = {
         "ready": {},
+        "portal1": dict(current=PORTAL1),
         "not-installed": dict(state=ModState.NOT_INSTALLED, log="Portal 2 found."),
         "no-game": dict(state=ModState.NO_GAME, game=False, steamvr=False, log="Portal 2 was not found."),
         "mod-off": dict(state=ModState.DISABLED, log="VR mod switched off."),
@@ -101,9 +117,6 @@ def render(repo: Path, out: Path, scale: float) -> list:
                     screen = screen_class(win)
                     screen.place(x=0, y=0, relwidth=1, relheight=1)
                     win.root.update()
-                    need = screen.winfo_reqheight()
-                    if need > win.root.winfo_height():
-                        win.root.geometry(f"{win.width}x{need}")
                 win.root.update()
                 path = out / f"launcher-{name}.png"
                 raster.picture(win.root).save(path)

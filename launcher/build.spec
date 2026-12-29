@@ -19,6 +19,7 @@ a = Analysis(
         ('../imgs/logo-*.png', 'imgs'),
         ('../imgs/icon.png', 'imgs'),
         ('assets/fonts/*', 'assets/fonts'),     # the game-style font and its licence
+        ('assets/backgrounds/*', 'assets/backgrounds'),
     ],
     hiddenimports=['PIL._tkinter_finder'],     # ImageTk asks for it from C, where the analysis can't see it
     hookspath=[],
@@ -63,7 +64,12 @@ coll = COLLECT(
 
 # The mod files go in the data folder, the only place the launcher looks for them (not into _internal, where `datas`
 # would put them). d3d9.dll comes from building L4D2VR.
-shutil.copytree(os.path.join(SPECPATH, '..', 'modfiles'), os.path.join(coll.name, 'data', 'modfiles'))
+# Each game has its own folder (never inside another's), as the launcher expects (pvr/games.py).
+for folder in ('modfiles', 'modfiles_portal1'):
+    source = os.path.join(SPECPATH, '..', folder)
+    if not os.path.isfile(os.path.join(source, 'bin', 'd3d9.dll')):
+        raise SystemExit(folder + '/bin/d3d9.dll is missing: build the mod first')
+    shutil.copytree(source, os.path.join(coll.name, 'data', folder))
 
 # A release has to carry its licences: ours (GPL v3, mod and launcher) and those of what is built into d3d9.dll.
 shutil.copy(os.path.join(SPECPATH, '..', 'COPYING'), os.path.join(coll.name, 'COPYING'))

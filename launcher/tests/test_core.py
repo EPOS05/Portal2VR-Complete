@@ -19,6 +19,7 @@ REAL_DATA_DIR = paths.data_dir     # taken at import, before the fixture swaps i
 def core(game_dir, mod_source, monkeypatch):
     monkeypatch.setattr(paths, "bundled_mod_dir", lambda: mod_source)
     monkeypatch.setattr("pvr.steam.find_portal2", lambda: None)
+    monkeypatch.setattr("pvr.steam.find_game", lambda game: None)     # nor Portal, if this PC has it
     c = LauncherCore()
     ok, _ = c.set_game_path(str(game_dir))
     assert ok
@@ -54,7 +55,7 @@ def launched_text(game_dir, timeout=5):
 
 
 def fake_procs(monkeypatch, portal2=False):
-    monkeypatch.setattr("pvr.procs.snapshot", lambda: {"steam": True, "steamvr": True, "portal2": portal2})
+    monkeypatch.setattr("pvr.procs.snapshot", lambda *_: {"steam": True, "steamvr": True, "portal2": portal2})
 
     def fake_start(command, cwd=None):
         """Record what would have been started (the same on every OS; a fake portal2.exe can't run on Windows)."""
@@ -162,7 +163,7 @@ def test_where_the_mod_files_are(tmp_path, monkeypatch, isolated_data_dir):
 
 
 def test_refuses_to_touch_files_while_game_runs(core, monkeypatch):
-    monkeypatch.setattr("pvr.procs.snapshot", lambda: {"steam": True, "steamvr": True, "portal2": True})
+    monkeypatch.setattr("pvr.procs.snapshot", lambda *_: {"steam": True, "steamvr": True, "portal2": True})
     core.install()
     wait(core)
     assert core.status(force=True).state == ModState.NOT_INSTALLED

@@ -5,7 +5,7 @@
 The window drives this class and simply *polls* its public state (busy / progress / log / procs / status).
 That keeps all threading in one place: long jobs run through `start_task`, everything else is quick.
 
-What the launcher is for: installing the VR mod, and starting Portal 2 either *in VR* or *normally*. The mod
+What the launcher is for: installing the VR mod, and starting the chosen game (Portal 2 or Portal) either *in VR* or *normally*. The mod
 replaces game files, so "normally" means switching those files off first (installer.set_enabled) - launching does
 that automatically. VR settings live inside the game now (pause menu), not here.
 """
@@ -27,6 +27,7 @@ from typing import Callable, Deque, Dict, Optional, Tuple
 from . import __version__, paths, procs, selfupdate, steam
 from .components import mod_label, read_mod_version
 from .fsutil import HashCache
+from .games import GAMES, PORTAL1, PORTAL2, Game, by_key
 from .installer import MANIFEST, InstallError, Installer, ModState, ModStatus
 from .settings import DEFAULT_LAUNCH_OPTIONS, Settings
 from .updater import (LAUNCHER_TAG_PREFIX, ReleaseInfo, UpdateError, download_and_stage, fetch_bundle, read_version,
@@ -80,7 +81,7 @@ class LauncherCore:
         self.checking = False                       # looking for updates, beside (never instead of) a task
         self.progress: Optional[float] = None       # 0..1, None = idle / indeterminate
         self.progress_text = ""
-        self.procs: Dict[str, bool] = {"steam": False, "steamvr": False, "portal2": False}
+        self.procs: Dict[str, bool] = {"steam": False, "steamvr": False, "portal2": False, "portal1": False}
         self.latest_release: Optional[ReleaseInfo] = None
         self.latest_launcher: Optional[ReleaseInfo] = None
         self.update_error: Optional[str] = None
@@ -94,12 +95,15 @@ class LauncherCore:
 
         if warning:
             self.log(warning, "warn")
-        if not self.settings.portal2_path:
-            found = steam.find_portal2()
-            if found:
-                self.settings.portal2_path = str(found)
-                self.settings.save()
-                self.log(f"Found Portal 2 automatically: {found}", "ok")
+        for game in GAMES:
+            if not self.path_of(game):
+                found = self._find(game)
+                if found:
+                    setattr(self.settings, f"{game.key}_path", str(found))
+                    self.settings.save()
+                    self.log(f"Found {game.name} automatically: {found}", "ok")
+        if not self.settings.portal2_path and self.settings.portal1_path:      # only Portal here: start on it
+            self.update_setting("game", PORTAL1.key)
 
     # ------------------------------------------------------------------ logging
     def log(self, text: str, level: str = "info") -> None:
@@ -117,15 +121,37 @@ class LauncherCore:
     def _progress(self, frac: Optional[float], text: str = "") -> None:
         self.progress, self.progress_text = frac, text
 
+    # ------------------------------------------------------------------ which game
+    @property
+    def game(self) -> Game:
+        return by_key(self.settings.game)
+
+    def select_game(self, key: str) -> None:
+        if self.busy or by_key(key) == self.game:
+            return
+        self.update_setting("game", by_key(key).key)
+        self.invalidate_status()
+
+    @staticmethod
+    def _find(game: Game) -> Optional[Path]:
+        return steam.find_portal2() if game == PORTAL2 else steam.find_game(game)
+
     # ------------------------------------------------------------------ paths / source
+    def path_of(self, game: Game) -> str:
+        return getattr(self.settings, f"{game.key}_path")
+
     @property
     def game_dir(self) -> Optional[Path]:
-        p = self.settings.portal2_path
+        p = self.path_of(self.game)
         return Path(p) if p else None
 
-    def source_dir(self) -> Path:
+    def source_dir(self, game: Optional[Game] = None) -> Path:
         """Newest of: the downloaded mod files vs. the ones that came with the launcher."""
-        bundled, downloaded = paths.bundled_mod_dir(), paths.downloaded_mod_dir()
+        folder = (game or self.game).mod_folder
+        if folder == PORTAL2.mod_folder:
+            bundled, downloaded = paths.bundled_mod_dir(), paths.downloaded_mod_dir()
+        else:                                             # the other games sit beside Portal 2's
+            bundled, downloaded = paths.bundled_mod_dir().parent / folder, paths.data_dir() / folder
         def valid(d: Path) -> bool:
             return (d / "bin" / "d3d9.dll").is_file()
         if valid(downloaded) and valid(bundled):
@@ -134,13 +160,16 @@ class LauncherCore:
             return downloaded
         return downloaded if valid(downloaded) else bundled
 
-    def source_version(self) -> Optional[str]:
-        return read_version(self.source_dir())
+    def source_version(self, game: Optional[Game] = None) -> Optional[str]:
+        return read_version(self.source_dir(game))
 
-    def installer(self) -> Optional[Installer]:
-        if not self.game_dir:
+    def installer(self, game: Optional[Game] = None) -> Optional[Installer]:
+        game = game or self.game
+        path = self.path_of(game)
+        if not path:
             return None
-        return Installer(self.source_dir(), self.game_dir, hashes=self.hashes)
+        return Installer(self.source_dir(game), Path(path), hashes=self.hashes, game_name=game.name,
+                         backup_name="config_backup" if game == PORTAL2 else f"config_backup_{game.key}")
 
     def status(self, force: bool = False) -> ModStatus:
         now = time.monotonic()
@@ -155,16 +184,21 @@ class LauncherCore:
     def invalidate_status(self) -> None:
         self._status_cache = (0.0, None)
 
-    def mod_in_game(self) -> bool:
-        """Is the mod in the Portal 2 folder (switched on or off)? Its files must not be updated then."""
-        state = self.status().state
+    def mod_in_game(self, game: Optional[Game] = None) -> bool:
+        """Is the mod in the game's folder (switched on or off)? Its files must not be updated then."""
+        game = game or self.game
+        inst = self.installer(game)
+        if inst is None:
+            return False
+        state = self.status().state if game == self.game else inst.status().state
         if state == ModState.NO_SOURCE:          # status can't compare files, but the game folder remembers
-            return bool(self.game_dir and (self.game_dir / MANIFEST).is_file())
+            return (inst.game / MANIFEST).is_file()
         return state in (ModState.INSTALLED, ModState.DISABLED, ModState.NEEDS_UPDATE)
 
     def update_available(self) -> bool:
         rel = self.latest_release
-        return bool(rel and version_key(rel.tag) > version_key(self.source_version()))
+        # Portal 2's files stand for the release: every bundle has them, and the other games' come along
+        return bool(rel and version_key(rel.tag) > version_key(self.source_version(PORTAL2)))
 
     def launcher_update_available(self) -> bool:
         rel = self.latest_launcher
@@ -173,26 +207,27 @@ class LauncherCore:
 
     # ------------------------------------------------------------------ game folder
     def set_game_path(self, path: str) -> Tuple[bool, str]:
-        game = steam.normalize_game_dir(path)
-        if game is None:
-            msg = "That doesn't look like a Portal 2 folder (portal2.exe not found)."
+        game = self.game
+        folder = steam.normalize_game_dir(path, game)
+        if folder is None:
+            msg = f"That doesn't look like a {game.name} folder ({game.exe} not found)."
             self.log(msg, "warn")
             return False, msg
-        self.update_setting("portal2_path", str(game))
+        self.update_setting(f"{game.key}_path", str(folder))
         self.invalidate_status()
-        self.log(f"Portal 2 folder set to {game}", "ok")
-        return True, str(game)
+        self.log(f"{game.name} folder set to {folder}", "ok")
+        return True, str(folder)
 
     def detect_game(self) -> bool:
-        found = steam.find_portal2()
+        found = self._find(self.game)
         if not found:
-            self.log("Could not find Portal 2 automatically - choose the folder manually.", "warn")
+            self.log(f"Could not find {self.game.name} automatically - choose the folder manually.", "warn")
             return False
         return self.set_game_path(str(found))[0]
 
     # ------------------------------------------------------------------ process monitor
     def refresh_procs(self) -> Dict[str, bool]:
-        self.procs = procs.snapshot()
+        self.procs = procs.snapshot(self.settings.portal1_path)
         return self.procs
 
     def start_monitor(self, interval: float = 3.0) -> None:
@@ -243,38 +278,40 @@ class LauncherCore:
         threading.Thread(target=runner, name=f"pvr-{name}", daemon=True).start()
         return True
 
-    def _require_game(self) -> Installer:
-        inst = self.installer()
+    def _require_game(self, game: Optional[Game] = None) -> Installer:
+        inst = self.installer(game)
         if inst is None:
-            raise InstallError("Set your Portal 2 folder first.")
+            raise InstallError(f"Set your {(game or self.game).name} folder first.")
         return inst
 
-    def _refuse_if_game_running(self) -> None:
-        if self.refresh_procs().get("portal2"):
-            raise InstallError("Portal 2 is running - close it first, then try again.")
+    def _refuse_if_game_running(self, game: Optional[Game] = None) -> None:
+        game = game or self.game
+        if self.refresh_procs().get(game.key):
+            raise InstallError(f"{game.name} is running - close it first, then try again.")
 
     # -- install / uninstall ------------------------------------------------
-    def install_now(self) -> None:
-        inst = self._require_game()
-        self._refuse_if_game_running()
+    def install_now(self, game: Optional[Game] = None) -> None:
+        game = game or self.game
+        inst = self._require_game(game)
+        self._refuse_if_game_running(game)
         was_off = inst.status().state == ModState.DISABLED
-        self.log("Installing Portal VR Complete mod...")
+        self.log(f"Installing Portal VR Complete mod into {game.name}...")
         notes = inst.install(self._progress)
         for n in notes:
             self.log(n)
         if was_off:                       # updating must not quietly turn VR back on for someone playing normally
             inst.set_enabled(False)
         self.invalidate_status()
-        self.log(f"Mod {mod_label(self.source_version(), read_mod_version(self.source_dir()))} installed.".replace("  ", " "), "ok")
+        self.log(f"Mod {mod_label(self.source_version(game), read_mod_version(self.source_dir(game)))} installed.".replace("  ", " "), "ok")
 
     def switch_now(self, enabled: bool) -> None:
-        """VR mod on (Portal 2 starts in VR) or off (Portal 2 starts like the untouched game)."""
+        """VR mod on (the game starts in VR) or off (it starts like the untouched game)."""
         inst = self._require_game()
         self._refuse_if_game_running()
         moved = inst.set_enabled(enabled, self._progress)
         self.invalidate_status()
         if moved:
-            self.log("VR mod switched on." if enabled else "VR mod switched off - Portal 2 will start normally.", "ok")
+            self.log("VR mod switched on." if enabled else f"VR mod switched off - {self.game.name} will start normally.", "ok")
 
     def switch(self, enabled: bool, on_done=None) -> bool:
         return self.start_task("Switching", lambda: self.switch_now(enabled), on_done)
@@ -298,7 +335,7 @@ class LauncherCore:
     def check_update_now(self) -> Optional[ReleaseInfo]:
         self.update_error = None
         try:
-            self.latest_release, self.latest_launcher = fetch_bundle(self.settings.include_prereleases)
+            self.latest_release, self.latest_launcher = fetch_bundle(include_prereleases=False)
         except UpdateError as exc:
             self.update_error = str(exc)
             self.latest_launcher = None
@@ -306,7 +343,7 @@ class LauncherCore:
             return None
         if self.update_available():
             self.log(f"Mod update available in release {self.latest_release.tag.lstrip('vV')} "
-                     f"(your mod: {mod_label(self.source_version(), read_mod_version(self.source_dir())) or 'unknown'}).", "ok")
+                     f"(your Portal 2 mod: {mod_label(self.source_version(PORTAL2), read_mod_version(self.source_dir(PORTAL2))) or 'unknown'}).", "ok")
         if self.launcher_update_available():
             self.log(f"Launcher update available: {self.latest_launcher.tag} (you have {__version__}).", "ok")
         if not (self.update_available() or self.launcher_update_available()):
@@ -342,9 +379,9 @@ class LauncherCore:
         """Download the newest release and apply only what is newer: mod files, launcher, or both."""
         self.status(force=True)
         if not self.latest_release:
-            self.latest_release, self.latest_launcher = fetch_bundle(self.settings.include_prereleases)
+            self.latest_release, self.latest_launcher = fetch_bundle(include_prereleases=False)
         rel, newest_launcher = self.latest_release, self.latest_launcher   # a check may replace these meanwhile
-        mod = self.update_available() or self.status().state == ModState.NO_SOURCE
+        mod = self.update_available() or not (self.source_dir(PORTAL2) / "bin" / "d3d9.dll").is_file()
         launcher = self.launcher_update_available()
         replace = launcher and selfupdate.supported()
         if launcher and not replace:
@@ -352,9 +389,10 @@ class LauncherCore:
             self.log("This launcher can't replace itself here: download the new one from the release page.", "warn")
         if not (mod or replace or paths.missing_mod_folders()):
             return
-        installed = mod and self.mod_in_game()
-        if installed:
-            self._refuse_if_game_running()
+        # every game the mod is in gets the new files, not only the one on screen
+        installed = [g for g in GAMES if self.mod_in_game(g)] if mod else []
+        for game in installed:
+            self._refuse_if_game_running(game)
         new_dir = paths.data_dir() / "_launcher_new" if replace else None
         self.log("Downloading update...")
         download_and_stage(rel, paths.data_dir(), self._progress, self.cancel_event, mod=mod, launcher_to=new_dir)
@@ -363,8 +401,8 @@ class LauncherCore:
             self.log(f"This release has no files for: {', '.join(paths.missing_mod_folders())}", "warn")
         if mod:
             self.log(f"Mod files from release {rel.tag.lstrip('vV')} downloaded.", "ok")
-        if installed:
-            self.install_now()
+        for game in installed:
+            self.install_now(game)
         if replace:
             selfupdate.start(new_dir)
             self.restart_requested = True
@@ -379,6 +417,8 @@ class LauncherCore:
             return None
         st = self.status()
         if st.state == ModState.NO_SOURCE:
+            if self.game.mod_folder in paths.EXTRA_MOD_FOLDERS:
+                return None                              # update_action offers the game files
             return None if self.mod_in_game() else ("download", "Download mod")
         if st.state == ModState.NOT_INSTALLED:
             return ("install", "Install VR mod")
@@ -392,7 +432,7 @@ class LauncherCore:
             return None
         if not (self.update_available() or self.launcher_update_available()):
             return ("get_files", "Download game files") if paths.missing_mod_folders() else None
-        if self.status().state == ModState.NO_SOURCE and not self.launcher_update_available():
+        if self.game == PORTAL2 and self.status().state == ModState.NO_SOURCE and not self.launcher_update_available():
             return None                                   # install_action already offers the download
         return ("update_files", "Update")
 
@@ -407,12 +447,12 @@ class LauncherCore:
 
     # ------------------------------------------------------------------ launching
     def play(self, on_done=None) -> bool:
-        """Start Portal 2 in VR (switching the mod on first when it was switched off).
+        """Start the chosen game in VR (switching the mod on first when it was switched off).
 
-        Playing without VR is deliberately not done here: switch the mod off and start Portal 2 from Steam as usual.
+        Playing without VR is deliberately not done here: switch the mod off and start the game from Steam as usual.
         """
         if not self.game_dir:
-            self.log("Set your Portal 2 folder first.", "error")
+            self.log(f"Set your {self.game.name} folder first.", "error")
             return False
         st = self.status(force=True)
         if not st.can_switch_on:
@@ -421,8 +461,8 @@ class LauncherCore:
             else:
                 self.log("The VR mod isn't installed yet - install it first.", "error")
             return False
-        if self.refresh_procs()["portal2"]:
-            self.log("Portal 2 is already running.", "warn")
+        if self.refresh_procs().get(self.game.key):
+            self.log(f"{self.game.name} is already running.", "warn")
             return False
 
         def job() -> None:
@@ -430,26 +470,34 @@ class LauncherCore:
                 self.switch_now(True)
             self._start_game()
 
-        return self.start_task("Starting Portal 2 VR", job, on_done)
+        return self.start_task(f"Starting {self.game.name} VR", job, on_done)
+
+    def launch_options(self, game: Optional[Game] = None) -> str:
+        return getattr(self.settings, self.launch_options_key(game))
+
+    def launch_options_key(self, game: Optional[Game] = None) -> str:
+        return "launch_options" if (game or self.game) == PORTAL2 else f"launch_options_{(game or self.game).key}"
 
     def _start_game(self) -> None:
+        game = self.game
         procs_now = self.refresh_procs()
         if self.status().state == ModState.NEEDS_UPDATE:
             self.log("Note: the installed mod files are older than the ones in the launcher.", "warn")
         if not procs_now["steam"]:
-            self.log("Steam doesn't seem to be running - Portal 2 may start it for you.", "warn")
+            self.log(f"Steam doesn't seem to be running - {game.name} may start it for you.", "warn")
         if not procs_now["steamvr"]:
             self.log("SteamVR isn't running yet - the mod will try to start it.", "warn")
-        options = " ".join(self.settings.launch_options.split())
+        options = " ".join(self.launch_options().split())
         if "-insecure" not in options.split():
             self.log("Launch options have no -insecure flag; the VR mod needs it and will close the game without it.", "warn")
         try:
             if self.settings.launch_mode == "steam":
-                url = f"steam://run/{steam.PORTAL2_APPID}//{urllib.parse.quote(options)}/"
+                url = f"steam://run/{game.appid}//{urllib.parse.quote(options)}/"
                 if not procs.open_url(url):
                     raise OSError("could not hand the launch to Steam")
             else:
-                exe = self.game_dir / "portal2.exe"
+                exe = self.game_dir / game.exe
+                options = f"{game.exe_args} {options}".strip()
                 if not exe.is_file():
                     raise FileNotFoundError(f"{exe} not found")
                 if os.name == "nt":
@@ -458,8 +506,8 @@ class LauncherCore:
                     cmd = [str(exe)] + (shlex.split(options) if options else [])
                 procs.start_detached(cmd, cwd=str(self.game_dir))
         except Exception as exc:
-            raise InstallError(f"Could not launch Portal 2: {exc}") from exc
-        self.log("Launching Portal 2 in VR...", "ok")
+            raise InstallError(f"Could not launch {game.name}: {exc}") from exc
+        self.log(f"Launching {game.name} in VR...", "ok")
 
     # ------------------------------------------------------------------ misc
     def update_setting(self, key: str, value) -> None:
@@ -468,7 +516,7 @@ class LauncherCore:
         self.settings.save()
 
     def reset_launch_options(self) -> None:
-        self.update_setting("launch_options", DEFAULT_LAUNCH_OPTIONS)
+        self.update_setting(self.launch_options_key(), DEFAULT_LAUNCH_OPTIONS)
 
     def shutdown(self) -> None:
         self.cancel_event.set()

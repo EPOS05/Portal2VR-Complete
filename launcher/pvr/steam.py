@@ -8,11 +8,11 @@ import os
 from pathlib import Path
 from typing import List, Optional
 
+from .games import PORTAL2, Game
 from .vdf import parse_vdf
 
 log = logging.getLogger("pvr.steam")
 
-PORTAL2_APPID = "620"
 STEAMVR_APPID = "250820"
 
 
@@ -71,27 +71,27 @@ def library_folders(steam_root: Path) -> List[Path]:
     return unique
 
 
-def is_portal2_dir(path: os.PathLike | str) -> bool:
+def is_game_dir(path: os.PathLike | str, game: Game = PORTAL2) -> bool:
     p = Path(path)
-    return p.is_dir() and (p / "portal2.exe").is_file() and (p / "portal2").is_dir()
+    return p.is_dir() and (p / game.exe).is_file() and (p / game.content_dir).is_dir()
 
 
-def normalize_game_dir(path: os.PathLike | str) -> Optional[Path]:
-    """Accept the Portal 2 root or one of its common sub-folders and return the root (or None)."""
+def normalize_game_dir(path: os.PathLike | str, game: Game = PORTAL2) -> Optional[Path]:
+    """Accept the game's root or one of its common sub-folders and return the root (or None)."""
     p = Path(path)
     for candidate in (p, p.parent, p.parent.parent):
-        if is_portal2_dir(candidate):
+        if is_game_dir(candidate, game):
             return candidate
     return None
 
 
-def find_portal2() -> Optional[Path]:
+def find_game(game: Game) -> Optional[Path]:
     root = find_steam_root()
     if not root:
         return None
     for lib in library_folders(root):
-        manifest = lib / "steamapps" / f"appmanifest_{PORTAL2_APPID}.acf"
-        install_dir = "Portal 2"
+        manifest = lib / "steamapps" / f"appmanifest_{game.appid}.acf"
+        install_dir = game.install_dir
         if manifest.is_file():
             try:
                 state = parse_vdf(manifest.read_text(encoding="utf-8", errors="replace")).get("AppState", {})
@@ -99,7 +99,11 @@ def find_portal2() -> Optional[Path]:
                     install_dir = state["installdir"]
             except Exception:
                 pass
-        game = lib / "steamapps" / "common" / install_dir
-        if is_portal2_dir(game):
-            return game
+        folder = lib / "steamapps" / "common" / install_dir
+        if is_game_dir(folder, game):
+            return folder
     return None
+
+
+def find_portal2() -> Optional[Path]:
+    return find_game(PORTAL2)

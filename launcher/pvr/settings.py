@@ -26,10 +26,12 @@ LAUNCH_MODES = ("exe", "steam")
 
 @dataclass
 class Settings:
+    game: str = "portal2"               # the game the window shows (games.py)
     portal2_path: str = ""
-    launch_options: str = DEFAULT_LAUNCH_OPTIONS
+    portal1_path: str = ""
+    launch_options: str = DEFAULT_LAUNCH_OPTIONS        # Portal 2's; the name is from before Portal was added
+    launch_options_portal1: str = DEFAULT_LAUNCH_OPTIONS
     launch_mode: str = "exe"            # "exe": start portal2.exe directly, "steam": via steam:// URL
-    include_prereleases: bool = True    # the VR mod is still in preview, so default to yes
     check_updates_on_start: bool = True
     keep_vr_settings: bool = True       # uninstall keeps config.txt so a reinstall restores it
 
@@ -72,8 +74,11 @@ class Settings:
             setattr(s, key, value)
         if s.launch_mode not in LAUNCH_MODES:
             s.launch_mode = "exe"
-        if not s.launch_options.strip():
-            s.launch_options = DEFAULT_LAUNCH_OPTIONS
+        for name in ("launch_options", "launch_options_portal1"):
+            if not getattr(s, name).strip():
+                setattr(s, name, DEFAULT_LAUNCH_OPTIONS)
+        if s.game not in ("portal2", "portal1"):
+            s.game = "portal2"
         return s, warning
 
     def save(self) -> None:

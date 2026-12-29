@@ -102,7 +102,7 @@ def _colour(widget: tk.Misc, name) -> Tuple[int, int, int]:
 def _image(canvas: tk.Canvas, name: str) -> Image.Image:
     source = getattr(canvas, "pictures", {}).get(name)          # what it was made from: much quicker than asking Tk
     if isinstance(source, Image.Image):
-        return source
+        return source if source.mode == "RGBA" else source.convert("RGBA")
     if isinstance(source, bytes):
         return Image.open(io.BytesIO(source)).convert("RGBA")
     if source is None:

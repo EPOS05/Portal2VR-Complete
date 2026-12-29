@@ -1,6 +1,6 @@
 # Portal VR Complete. Copyright (C) 2026 EPOS05
 # SPDX-License-Identifier: GPL-3.0-only
-"""Install / repair / uninstall the mod files into the Portal 2 folder.
+"""Install / repair / uninstall the mod files into a game folder (Portal 2 or Portal).
 
 Design goals:
 * **Never clobber user settings** - VR/config.txt is merged, not overwritten.
@@ -105,7 +105,9 @@ def list_mod_files(source_dir: Path) -> List[str]:
 
 class Installer:
     def __init__(self, source_dir: Path, game_dir: Path, data_dir: Optional[Path] = None,
-                 hashes: Optional[HashCache] = None) -> None:
+                 hashes: Optional[HashCache] = None, game_name: str = "Portal 2",
+                 backup_name: str = "config_backup") -> None:
+        self.game_name, self.backup_name = game_name, backup_name     # each game keeps its own VR settings
         self.source = Path(source_dir)
         self.game = Path(game_dir)
         self.data = Path(data_dir) if data_dir else paths.data_dir()
@@ -146,7 +148,7 @@ class Installer:
             return record
         except Exception as exc:
             raise InstallError(
-                f"{MANIFEST} in the Portal 2 folder is damaged, so nothing was changed. "
+                f"{MANIFEST} in the {self.game_name} folder is damaged, so nothing was changed. "
                 "Verify the game files in Steam, delete that file and install again.") from exc
 
     def _write_record(self, record: Optional[dict]) -> None:
@@ -197,7 +199,7 @@ class Installer:
 
     @property
     def settings_backup(self) -> Path:
-        return self.data / "config_backup" / "config.txt"
+        return self.data / self.backup_name / "config.txt"
 
     # -- status -----------------------------------------------------------
     def status(self) -> ModStatus:
@@ -304,7 +306,7 @@ class Installer:
                         shutil.copy2(orig, on)
                     moved += 1
         except PermissionError as exc:
-            raise InstallError("A file is in use. Close Portal 2 (and SteamVR if it holds the files), then try again.") from exc
+            raise InstallError(f"A file is in use. Close {self.game_name} (and SteamVR if it holds the files), then try again.") from exc
         return moved
 
     # -- install ----------------------------------------------------------
@@ -312,7 +314,7 @@ class Installer:
         """Install or repair. Returns human-readable notes (e.g. 'kept your VR settings')."""
         report = progress or (lambda f, t: None)
         if not self.game.is_dir():
-            raise InstallError("The Portal 2 folder does not exist.")
+            raise InstallError(f"The {self.game_name} folder does not exist.")
         files = list_mod_files(self.source)
         if not files:
             raise InstallError("No mod files available. Press DOWNLOAD VR MOD to get them.")
@@ -383,7 +385,7 @@ class Installer:
             for t in created_tmp:
                 t.unlink(missing_ok=True)
             raise InstallError(
-                "A file is in use. Close Portal 2 (and SteamVR if it holds the files) and try again.") from exc
+                f"A file is in use. Close {self.game_name} (and SteamVR if it holds the files) and try again.") from exc
         except Exception as exc:
             for t in created_tmp:
                 t.unlink(missing_ok=True)
@@ -456,7 +458,7 @@ class Installer:
                 if note:
                     notes.append(note)
         except PermissionError as exc:
-            raise InstallError("A file is in use. Close Portal 2 and SteamVR, then try again.") from exc
+            raise InstallError(f"A file is in use. Close {self.game_name} and SteamVR, then try again.") from exc
 
         # prune now-empty folders, deepest first, never above the game folder
         game_root = os.path.normcase(os.path.realpath(self.game))

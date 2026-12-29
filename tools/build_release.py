@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # Portal VR Complete. Copyright (C) 2026 EPOS05
 # SPDX-License-Identifier: GPL-3.0-only
-"""Build a ready-to-upload release:  python tools/build_release.py --version 5.5.0 --portal2 0.8.1
+"""Build a ready-to-upload release:  python tools/build_release.py --version 5.6.0 --portal2 0.8.2 --portal1 0.1.0
 
---version is the project's number (launcher, tag and updates); --portal2 is the Portal 2 mod's own number.
+--version is the project's number (launcher, tag and updates); --portal2 and --portal1 are each mod's own number.
 
-Builds the mod DLL, runs the tests, builds the launcher, writes release/PortalVRComplete.zip and opens a filled-in
-GitHub release page. Run without options and it asks for the versions. --skip-dll reuses the DLL in modfiles/bin.
+Builds both mod DLLs, runs the tests, builds the launcher, writes release/PortalVRComplete.zip and opens a filled-in
+GitHub release page. Run without options and it asks for the versions. --skip-dll reuses the DLLs in modfiles*/bin.
 It also refreshes the README screenshots in imgs/ (--skip-screenshots to leave them)."""
 import argparse
 import json
@@ -24,6 +24,8 @@ ROOT = Path(__file__).resolve().parent.parent
 INIT = ROOT / "launcher" / "pvr" / "__init__.py"
 MODVER = ROOT / "modfiles" / "version.json"
 MODNUM = ROOT / "modfiles" / "mod_version.json"
+P1VER = ROOT / "modfiles_portal1" / "version.json"      # first written by the first release with Portal in it
+P1NUM = ROOT / "modfiles_portal1" / "mod_version.json"
 
 
 def run(*cmd, cwd=ROOT):
@@ -43,7 +45,9 @@ def build_dll():
                             "-find", r"MSBuild\**\Bin\MSBuild.exe"], capture_output=True, text=True).stdout.split("\n")
     if not found[0].strip():
         sys.exit("MSBuild not found.")
-    run(found[0].strip(), "l4d2vr.sln", "/m", "/p:Configuration=Release", "/p:Platform=x86")
+    build = (found[0].strip(), "l4d2vr.sln", "/m", "/p:Configuration=Release", "/p:Platform=x86")
+    run(*build)                          # Portal 2, into modfiles/bin
+    run(*build, "/p:PortalGame=1")       # Portal, into modfiles_portal1/bin
 
 
 def screenshots():
@@ -64,9 +68,11 @@ def check(label, version):
     return version
 
 
-def description(portal2, before, launcher_notes):
+def description(portal2, before, portal1, before1, launcher_notes):
+    """`before1` is None when Portal has not been in a release yet."""
     state = "unchanged" if portal2 == before else "updated"
-    return (f"Portal 2 mod: {portal2} ({state})\nLauncher: {launcher_notes}\n\n"
+    state1 = "new" if before1 is None else "unchanged" if portal1 == before1 else "updated"
+    return (f"Portal 2 mod: {portal2} ({state})\nPortal 1 mod: {portal1} ({state1})\nLauncher: {launcher_notes}\n\n"
             "Download PortalVRComplete.zip, unzip it and run portal_vr_complete.exe.")
 
 
@@ -74,6 +80,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--version", help="new project version, e.g. 5.5.0")
     ap.add_argument("--portal2", help="the Portal 2 mod's own version, e.g. 0.8.1")
+    ap.add_argument("--portal1", help="the Portal mod's own version, e.g. 0.1.0")
     ap.add_argument("--launcher-notes", help="what changed in the launcher (default: no changes)")
     ap.add_argument("--skip-dll", action="store_true")
     ap.add_argument("--skip-tests", action="store_true")
@@ -83,16 +90,22 @@ def main():
     text = INIT.read_bytes().decode()
     current = re.search(r'__version__ = "([^"]*)"', text).group(1)
     before = json.loads(MODNUM.read_text(encoding="utf-8"))["version"]      # the last release's number
+    number1 = json.loads(P1NUM.read_text(encoding="utf-8"))["version"]
+    before1 = number1 if P1VER.is_file() else None                          # None: never released
     interactive = len(sys.argv) == 1 and sys.stdin.isatty()
     if interactive:
         args.version = ask("Project version", current)
         args.portal2 = ask("Portal 2 mod version", before)
+        args.portal1 = ask("Portal 1 mod version", number1)
         args.launcher_notes = input("What changed in the launcher? (Enter = no changes): ").strip()
     version = check("Project version", args.version or current)
     portal2 = check("Portal 2 mod version", args.portal2 or before)
+    portal1 = check("Portal 1 mod version", args.portal1 or number1)
     INIT.write_bytes(re.sub(r'__version__ = "[^"]*"', f'__version__ = "{version}"', text).encode())
     MODVER.write_text(json.dumps({"tag": f"v{version}"}), encoding="utf-8")
     MODNUM.write_text(json.dumps({"version": portal2}), encoding="utf-8")
+    P1VER.write_text(json.dumps({"tag": f"v{version}"}), encoding="utf-8")
+    P1NUM.write_text(json.dumps({"version": portal1}), encoding="utf-8")
 
     if not args.skip_dll:
         build_dll()
@@ -123,8 +136,8 @@ def main():
     tag = f"launcher-v{version}-mod-v{version}"
     page = f"https://github.com/{repo()}/releases/new?" + urllib.parse.urlencode({
         "tag": tag, "title": f"Portal VR Complete {version}",
-        "body": description(portal2, before, args.launcher_notes or "no changes")})
-    print(f"\nReady: {out / 'PortalVRComplete.zip'}\nDrag that file onto the release page and press Publish release.\nCommit modfiles/version.json, modfiles/mod_version.json, launcher/pvr/__init__.py, and imgs/ if the screenshots changed.\n{page}")
+        "body": description(portal2, before, portal1, before1, args.launcher_notes or "no changes")})
+    print(f"\nReady: {out / 'PortalVRComplete.zip'}\nDrag that file onto the release page and press Publish release.\nCommit version.json and mod_version.json in modfiles/ and modfiles_portal1/, launcher/pvr/__init__.py, and imgs/ if the screenshots changed.\n{page}")
     if os.name == "nt":
         os.startfile(out)
         webbrowser.open(page)

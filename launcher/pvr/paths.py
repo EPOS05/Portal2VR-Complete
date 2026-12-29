@@ -53,7 +53,7 @@ def bundled_mod_dir() -> Path:
 
 
 # Folders of other games this launcher needs, e.g. ("modfiles_portal1",). modfiles (Portal 2) is handled on its own.
-EXTRA_MOD_FOLDERS: tuple = ()
+EXTRA_MOD_FOLDERS: tuple = ("modfiles_portal1",)
 
 
 def missing_mod_folders() -> list:
