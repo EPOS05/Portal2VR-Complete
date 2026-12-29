@@ -39,6 +39,8 @@ VERSION_FILE = "version.json"
 BUNDLE_NAME = "PortalVRComplete.zip"
 # a release tag carries both versions, e.g. launcher-v4.3.0-mod-v0.5.0
 BUNDLE_TAG = re.compile(r"launcher-v(\d+(?:\.\d+)*)-mod-(v\d+(?:\.\d+)*(?:-[\w.]+)?)", re.IGNORECASE)
+# the short form, e.g. v9.0.0: one number for the whole project
+PLAIN_TAG = re.compile(r"v?(\d+\.\d+\.\d+)", re.IGNORECASE)
 EXE_NAME = "portal_vr_complete.exe"
 
 ProgressCb = Callable[[float, str], None]
@@ -94,10 +96,29 @@ def _open(url: str, timeout: float, opener=urllib.request.urlopen):
         raise UpdateError("GitHub did not answer in time.") from exc
 
 
+def version_key(tag: Optional[str]) -> tuple:
+    """Loose ordering for tags like v0.2.0-preview.1 (a final release outranks its previews)."""
+    if not tag:
+        return ((), 0, ())
+    base, _, pre = tag.lstrip("vV").partition("-")
+    nums = tuple(int(n) for n in re.findall(r"\d+", base))
+    pre_nums = tuple(int(n) for n in re.findall(r"\d+", pre))
+    return (nums, 0 if pre else 1, pre_nums)
+
+
+def _tag_versions(tag: str) -> Optional[tuple]:
+    """(launcher, mod) from either tag format, None for any other tag."""
+    old = BUNDLE_TAG.fullmatch(tag)
+    if old:
+        return old.group(1), old.group(2)
+    plain = PLAIN_TAG.fullmatch(tag)
+    return (plain.group(1), "v" + plain.group(1)) if plain else None
+
+
 def fetch_bundle(include_prereleases: bool = True, timeout: float = 15, api_url: str = API_URL,
                  opener=urllib.request.urlopen):
-    """Newest release holding the bundle zip, with both versions in its tag. Returns (mod, launcher): both point at
-    the same zip, and each carries its own version, so the two are compared separately."""
+    """Highest-versioned release holding the bundle zip. Returns (mod, launcher): both point at the same zip, and each
+    carries its own version, so the two are compared separately."""
     with _open(api_url, timeout, opener) as resp:
         try:
             releases = json.loads(resp.read().decode("utf-8"))
@@ -105,14 +126,17 @@ def fetch_bundle(include_prereleases: bool = True, timeout: float = 15, api_url:
             raise UpdateError("GitHub sent an unreadable answer.") from exc
     if not isinstance(releases, list):
         raise UpdateError("Unexpected answer from GitHub.")
+    found = []
     for rel in releases:
         if rel.get("draft") or (rel.get("prerelease") and not include_prereleases):
             continue
         zipped = next((a for a in rel.get("assets", []) if a.get("name") == BUNDLE_NAME), None)
-        versions = BUNDLE_TAG.fullmatch(str(rel.get("tag_name", "")).strip())
-        if not zipped or not versions:
-            continue
-        launcher, mod = versions.group(1), versions.group(2)
+        versions = _tag_versions(str(rel.get("tag_name", "")).strip())
+        if zipped and versions:
+            found.append((versions, rel, zipped))
+    if found:
+        # not simply the first one: an old release published again is listed as the newest
+        (launcher, mod), rel, zipped = max(found, key=lambda f: (version_key(f[0][0]), version_key(f[0][1])))
         digest = str(zipped.get("digest") or "")
 
         def part(tag: str) -> ReleaseInfo:
@@ -139,6 +163,23 @@ def _find_mod_root(staging: Path) -> Optional[Path]:
             if (root / MARKER_FILE).is_file():
                 return root
     return None
+
+
+def _swap_in(new: Path, final: Path, tag: str) -> None:
+    """Replace the folder `final` with `new`, keeping the old one until the move succeeded."""
+    (new / VERSION_FILE).write_text(json.dumps({"tag": tag}), encoding="utf-8")
+    old = final.with_name(final.name + ".old")
+    if old.exists():
+        shutil.rmtree(old, ignore_errors=True)
+    if final.exists():
+        os.replace(final, old)
+    try:
+        shutil.move(str(new), str(final))
+    except Exception:
+        if old.exists() and not final.exists():
+            os.replace(old, final)
+        raise
+    shutil.rmtree(old, ignore_errors=True)
 
 
 def download_and_stage(release: ReleaseInfo, dest_root: Path, progress: Optional[ProgressCb] = None,
@@ -201,29 +242,21 @@ def download_and_stage(release: ReleaseInfo, dest_root: Path, progress: Optional
                 raise UpdateError(f"The archive has no launcher ({EXE_NAME} missing).")
             shutil.rmtree(launcher_to, ignore_errors=True)
             shutil.copytree(app, launcher_to, ignore=lambda d, names: ["data"] if Path(d) == app else [])
+        root = _find_mod_root(staging) if mod else None
+        if mod and root is None:
+            raise UpdateError(f"The archive does not look like the Portal VR Complete mod ({MARKER_FILE} missing).")
+
+        # other games' folders (data/modfiles_<game>) come along every time: the launcher update leaves data alone
+        for base in [staging, *[p for p in staging.iterdir() if p.is_dir()]]:
+            for folder in sorted((base / "data").glob("modfiles_*")):
+                if folder.is_dir():
+                    _swap_in(folder, dest_root / folder.name, release.tag)
+
         if not mod:
             return dest_root / "modfiles"
-
-        root = _find_mod_root(staging)
-        if root is None:
-            raise UpdateError(f"The archive does not look like the Portal VR Complete mod ({MARKER_FILE} missing).")
-        (root / VERSION_FILE).write_text(json.dumps({"tag": release.tag}), encoding="utf-8")
-
-        # swap in: new -> modfiles, keeping the old one until the move succeeded
         final = dest_root / "modfiles"
-        old = dest_root / "modfiles.old"
-        if old.exists():
-            shutil.rmtree(old, ignore_errors=True)
-        if final.exists():
-            os.replace(final, old)
-        try:
-            shutil.move(str(root), str(final))
-        except Exception:
-            if old.exists() and not final.exists():
-                os.replace(old, final)
-            raise
-        shutil.rmtree(old, ignore_errors=True)
-        report(1.0, f"Mod files {release.tag} ready")
+        _swap_in(root, final, release.tag)
+        report(1.0, "Mod files ready")
         return final
     finally:
         shutil.rmtree(work, ignore_errors=True)

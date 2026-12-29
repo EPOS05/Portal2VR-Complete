@@ -9,9 +9,11 @@ paths listed (or in the upstream repository for submodules).
 | [portal2vr-roomscale](https://github.com/Spencer0187/portal2vr-roomscale) (Spencer0187) | room-scale movement and portal tilt options | fork of Gistix/portal2vr (GPL v3) | upstream |
 | [portal_reloaded_vr](https://github.com/stsichler/portal_reloaded_vr) (stsichler) | aim dot, vignettes, gun bob/lag fixes | GPL v3 | upstream |
 | [portal2-vr-enriched](https://github.com/oxenar7/portal2-vr-enriched) (oxenar7) | menu detection, menu sounds, save and chapter listing of the VR menus (`L4D2VR/vgui_abi.*`, `L4D2VR/menu/save_list.*`); ideas for binocular zoom, the eye mask, stereo screen noise and shadow sharing (written anew) | GPL v3 | upstream, `COPYING` |
+| [portal1vr](https://github.com/BowmanFox/portal1vr) (BowmanFox) | what Portal 1 needs: interface slot numbers, function locations, DXVK startup fixes (`L4D2VR/portal1/`) | GPL v3 lineage (L4D2VR) | upstream, `COPYING` |
 | [portal2vr_dxvk2.7.1](https://github.com/BurntToast33/portal2vr_dxvk2.7.1) (BurntToast33) | gun effect position fix | check upstream | upstream |
 | [VirtualFortress2](https://github.com/PinkMilkProductions/VirtualFortress2), [gmcl_openvr](https://github.com/Planimeter/gmcl_openvr/) | code the mod reuses (via l4d2vr) | no license found | upstream |
-| [Portal 2 VR Viewmodel Extended](https://discord.com/channels/747967102895390741/1153205612956635196/1153558368347230291) (SpiritedSpy, with help from Tilly), "No Hands" version | first-person gun model and textures, an edit of Valve's Portal 2 gun | no license found | `modfiles/portal2_dlc3/pak01_dir.vpk` |
+| [Portal 2 VR Viewmodel Extended](https://discord.com/channels/747967102895390741/1153205612956635196/1157366188125470740) (SpiritedSpy, with help from Tilly), version 1.1, "No Hands" | first-person gun model and textures, an edit of Valve's Portal 2 gun | no license found | `modfiles/portal2_dlc3/pak01_dir.vpk` |
+| [PortalGun HD Remake](https://gamebanana.com/mods/296888) (Matsilagi, OskiWolf, Oleh Ivanov, Tessa Kitty) | Portal 1's portal gun model and textures; authors ask for credit (listed in `README.md`) | check upstream | `modfiles_portal1/portal/custom/hdportalgun` |
 | [DXVK (VR fork)](https://github.com/fholger/dxvk_l4d2vr) | Direct3D 9 translation, built into `d3d9.dll` | zlib | `dxvk/LICENSE` (modified copy, see `dxvk/CHANGES.md`) |
 | [MinHook](https://github.com/TsudaKageyu/minhook) | function hooking | BSD 2-Clause | `thirdparty/minhook/LICENSE.txt` (submodule) |
 | [OpenVR SDK](https://github.com/ValveSoftware/openvr) | SteamVR API (`openvr_api.dll`, headers) | BSD 3-Clause (Valve) | `thirdparty/openvr/LICENSE` |
@@ -26,4 +28,4 @@ exception that allows distributing the resulting executables under any license).
 The launcher (`launcher/`) is Copyright (C) 2026 EPOS05, licensed under the GNU GPL v3. Release downloads carry the
 license texts of the bundled components in the `licenses` folder.
 
-Portal and Portal 2 are trademarks of Valve Corporation. This project is not affiliated with or endorsed by Valve.
+Portal and Portal 2 are trademarks of Valve Corporation. This project is not affiliated with or endorsed by Valve.

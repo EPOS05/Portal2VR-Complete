@@ -379,11 +379,13 @@ namespace dxvk {
 
 
   HRESULT STDMETHODCALLTYPE D3D9DeviceEx::Reset(D3DPRESENT_PARAMETERS* pPresentationParameters) {
+#ifndef P2VR_PORTAL1
     if (g_Game && g_Game->m_VR)
     {
         pPresentationParameters->BackBufferWidth = g_Game->m_VR->m_RenderWidth;
         pPresentationParameters->BackBufferHeight = g_Game->m_VR->m_RenderHeight;
     }
+#endif
 
     D3D9DeviceLock lock = LockDevice();
 
@@ -1325,6 +1327,27 @@ namespace dxvk {
     if (unlikely(rt != nullptr && !(texInfo->Desc()->Usage & D3DUSAGE_RENDERTARGET)))
       return D3DERR_INVALIDCALL;
 
+#ifdef P2VR_PORTAL1
+    // Portal 1 makes new surfaces for its render targets when a map loads, and the ones kept from the start then
+    // stay black. Take the surface it binds for the eye about to be drawn.
+    if (RenderTargetIndex == 0 && g_Game && g_Game->m_VR && g_D3DVR9
+        && g_Game->m_VR->m_BindingEyeTexture != VR::Texture_None) {
+      VR *vrState = g_Game->m_VR;
+      const bool isLeft = vrState->m_BindingEyeTexture == VR::Texture_LeftEye;
+      auto &kept = isLeft ? vrState->m_D9LeftEyeSurface : vrState->m_D9RightEyeSurface;
+      auto &holder = isLeft ? vrState->m_VKLeftEye : vrState->m_VKRightEye;
+      vrState->m_BindingEyeTexture = VR::Texture_None;
+      D3D9_TEXTURE_VR_DESC texDesc;
+      if (kept != pRenderTarget && SUCCEEDED(g_D3DVR9->GetVRDesc(pRenderTarget, &texDesc))) {
+        pRenderTarget->AddRef();
+        if (kept)
+          kept->Release();
+        kept = pRenderTarget;
+        memcpy(&holder.m_VulkanData, &texDesc, sizeof(vr::VRVulkanTextureData_t));
+      }
+    }
+#endif
+
     if (RenderTargetIndex == 0) {
       auto rtSize = rt->GetSurfaceExtent();
 
@@ -1696,12 +1719,14 @@ namespace dxvk {
   HRESULT STDMETHODCALLTYPE D3D9DeviceEx::SetViewport(const D3DVIEWPORT9* pViewport) {
     
      // TODO: Overriding the viewport in-game will mess up the shadows, so only do it in the menu for now.
+#ifndef P2VR_PORTAL1
     if (g_Game && !g_Game->m_EngineClient->IsInGame())
     {
         D3DVIEWPORT9 *newViewport = const_cast<D3DVIEWPORT9 *>(pViewport);
         newViewport->Width = g_Game->m_VR->m_RenderWidth;
         newViewport->Height = g_Game->m_VR->m_RenderHeight;
     }
+#endif
       
     D3D9DeviceLock lock = LockDevice();
 

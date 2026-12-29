@@ -1,0 +1,9 @@
+SpriteCard
+{
+$basetexture "pvr_laser/particle_glow_03_white"
+$vertexcolor 1
+$vertexalpha 1
+$translucent 1
+$Additive 1
+$splinetype 1
+}

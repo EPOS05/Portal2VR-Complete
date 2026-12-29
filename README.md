@@ -276,8 +276,8 @@ dxvk/, thirdparty/   DXVK (our copy, see dxvk/CHANGES.md), MinHook (submodule), 
 * **Install / update / remove:** copies the files of `modfiles/` into the Portal 2 folder, verified by hash. `VR/config.txt` is
   never overwritten; new options are merged in.
 * **VR mod ON / OFF:** renames the mod's files to `*.vr_off` and back, so Portal 2 starts normally from Steam while it is off.
-* **Updates** (checked on start, or Advanced -> CHECK UPDATES): finds the newest GitHub release that has
-  `PortalVRComplete.zip` and both versions in its tag, and compares the launcher and mod versions separately. Only the newer part is
+* **Updates** (checked on start, or Advanced -> CHECK UPDATES): finds the highest-versioned GitHub release that has
+  `PortalVRComplete.zip` and a tag like `launcher-vX.Y.Z-mod-vX.Y.Z` or `vX.Y.Z` (one number for both), and compares the launcher and mod versions separately. Only the newer part is
   applied (the whole zip is downloaded). Settings, logs and mod files live in the `data` folder next to the launcher exe (`launcher/data` when running from
   source, which git ignores).
 
@@ -312,6 +312,18 @@ python -m pytest tests            # installer, switch on/off, launching, updater
 pyinstaller build.spec            # dist/portal_vr_complete/ (a folder, zip it for the release; UPX is off on purpose: antivirus)
 ```
 **Release:** run `tools\BUILD RELEASE.bat`. It builds, tests, packages and refreshes the README screenshots in `imgs/`. The screenshots take the logo and menu backgrounds from your Portal 2 install.
+
+**Version files**
+| File | The question it answers | Used for |
+|---|---|---|
+| `launcher/pvr/__init__.py` | Which launcher is this? | Updating the launcher |
+| `modfiles/version.json` | Which release did these files come from? | Updating the mod |
+| `modfiles/mod_version.json` | What's the mod's own number? | Showing people |
+
+Another game's files go in `data/modfiles_<game>` in the release zip, and the folder's name goes in `EXTRA_MOD_FOLDERS`
+(`launcher/pvr/paths.py`). Updates then keep it, and the launcher offers to download it when it is missing.
+
+`BUILD RELEASE.bat` writes all three. Neither `.json` file is copied into the game.
 
 **Menu tests** (no headset or Windows needed)
 ```
@@ -354,8 +366,19 @@ Fan-made. Not affiliated with or endorsed by Valve. Portal and Portal 2 are trad
   [portal_reloaded_vr](https://github.com/stsichler/portal_reloaded_vr) (GPL v3), originally from Portal: Revolution VR.
 * Gun effect position fix from
   [BurntToast33/portal2vr_dxvk2.7.1](https://github.com/BurntToast33/portal2vr_dxvk2.7.1).
-* Portal gun model: [Portal 2 VR Viewmodel Extended](https://discord.com/channels/747967102895390741/1153205612956635196/1153558368347230291)
-  by **SpiritedSpy**, with help from **Tilly** (the "No Hands" version). The link is a Discord message.
+* Portal gun model: [Portal 2 VR Viewmodel Extended](https://discord.com/channels/747967102895390741/1153205612956635196/1157366188125470740)
+  by **SpiritedSpy**, with help from **Tilly** (version 1.1, "No Hands"). The link is a Discord message.
+* Portal 1 (in progress): [BowmanFox/portal1vr](https://github.com/BowmanFox/portal1vr) (GPL v3 lineage, from l4d2vr)
+  showed what Portal 1 needs: engine interface slot numbers, function locations and the startup fixes for DXVK. Moving
+  the view through portals follows the idea of `portalcamera.h` there and in the Steam Frame port derived from it.
+* Portal 1's portal gun model: [PortalGun HD Remake](https://gamebanana.com/mods/296888) (gun model and textures only,
+  in `modfiles_portal1/portal/custom/hdportalgun`). Credits as given by its authors, who ask for credit:
+  * Matsilagi (key author): sound ports, particles, world model and Portal 2 support
+  * OskiWolf (key author): model joining and assembling, rigging, animations
+  * Oleh Ivanov (original author): parts / PortalGun model
+  * Tessa Kitty (contributor): texture painting
+  * Special thanks, from the authors: Rhubarb & the Rhubarb Team, whose Alive and Kicking mod inspired the model
+  * The original portal gun design is Valve's
 
 ## Support me
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/epos05)

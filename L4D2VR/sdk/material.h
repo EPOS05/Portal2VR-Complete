@@ -124,6 +124,9 @@ enum PaintMode_t
 class IMatRenderContext;
 class IMaterial;
 
+#ifdef P2VR_PORTAL1
+#include "../portal1/material_portal1.h"
+#else
 class IMaterialSystem
 {
 public:
@@ -258,6 +261,9 @@ public:
 	
 	char pad_0004[11180]; //0x0004
 	bool isGameRunning; //0x2AB8 -> 0x2BB0
-}; //Size: 0x2ABC
+};
+#endif //Size: 0x2ABC
+#ifndef P2VR_PORTAL1
 static_assert(sizeof(IMaterialSystem) == 0x2BB4);
+#endif
 

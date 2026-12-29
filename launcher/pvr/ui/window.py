@@ -949,15 +949,14 @@ class LauncherWindow:
             note, color = ("up to date" if core.latest_launcher else "running now"), MUTED
         launcher = ("LAUNCHER", __version__, note, color)
 
-        version = st.installed_version or st.source_version
         if core.update_available():
-            note, color = f"{plain(core.latest_release.tag)} available", AMBER
+            note, color = "update available", AMBER
         else:
             note = {ModState.INSTALLED: "installed", ModState.DISABLED: "switched off",
                     ModState.NOT_INSTALLED: "not installed", ModState.NEEDS_UPDATE: "needs attention",
                     ModState.NO_SOURCE: "not downloaded", ModState.NO_GAME: "no game folder"}.get(st.state, "")
             color = MUTED
-        return (launcher, ("VR MOD", plain(version) if version else "-", note, color))
+        return (launcher, ("VR MOD", st.mod_version or "-", note, color))
 
     def _center(self) -> None:
         self.root.update_idletasks()
@@ -1102,6 +1101,8 @@ class LauncherWindow:
         for action_id, _ in self._mod_acts:
             if action_id == "update_files":
                 text = "update"
+            elif action_id == "get_files":
+                text = "download game files"
             else:
                 text = f"{action_id} vr mod" if action_id in ("install", "download") else f"{action_id} mod"
             buttons[0].append(MenuButton(text.upper(), lambda a=action_id: core.perform(a),
@@ -1115,8 +1116,9 @@ class LauncherWindow:
 
     def _mod_line(self, st) -> Tuple[str, str]:
         core = self.core
-        newer = f"  -  update available ({core.latest_release.tag})" if core.update_available() and core.latest_release else ""
-        v = st.installed_version or st.source_version or ""
+        newer = "  -  update available" if core.update_available() and core.latest_release else ""
+        v = st.mod_version
+        v = f"v{v}" if v else ""
         if st.state == ModState.INSTALLED:
             return GREEN, f"Installed {v}".strip() + newer
         if st.state == ModState.DISABLED:

@@ -1,0 +1,17 @@
+{
+	"source" : "builtin",
+	"applications": [{
+		"app_key": "steam.app.400",
+		
+		"launch_type": "url",
+		"url": "steam://launch/400/VR",
+		"action_manifest_path" : "SteamVRActionManifest/action_manifest.json",
+
+		"strings": {
+			"en_us": {
+				"name": "Portal VR Complete",
+				"description": "Portal VR Complete"
+			}
+		}
+	}]
+}

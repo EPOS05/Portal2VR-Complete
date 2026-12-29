@@ -1,0 +1,21 @@
+VertexLitGeneric
+{
+	"$baseTexture" "models\weapons\v_models\v_portalgun/v_portalgun_glass"
+	"$bumpmap" "models\weapons\v_models\v_portalgun/v_portalgun_glass_normal"
+	"$normalmapalphaenvmapmask" "1"
+	
+	"$surfaceprop" "glass"
+	"$translucent" "1"
+	"$additive" "1"
+	
+	"$envmap"				"env_cubemap"
+	"$envmaptint"			"[0.06 0.08 0.1]"
+	
+	"$phong" "1"
+	"$phongexponenttexture" "models\weapons\v_models\v_portalgun\v_portalgun_glass_exponent"
+	"$phongtint"			"[0.6 0.8 1]"
+	"$phongboost" 			"1"
+	"$phongfresnelranges" 	"[1 1.5 2]"
+	
+	"$nocull" "1"
+}

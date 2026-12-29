@@ -10,17 +10,21 @@ class CNewParticleEffect
 {
 public:
 	inline void SetControlPoint(int nWhichPoint, const Vector& v) {
+#ifndef P2VR_PORTAL1	// the laser is Portal 2 only
 		typedef int(__thiscall* tSetControlPoint)(void* thisptr, int nWhichPoint, const Vector& v);
 		static tSetControlPoint oSetControlPoint = (tSetControlPoint)(g_Game->m_Offsets->SetControlPoint.address);
 
 		oSetControlPoint(this, nWhichPoint, v);
+#endif
 	};
 
 	inline void StopEmission(bool bInfiniteOnly = false, bool bRemoveAllParticles = false, bool bWakeOnStop = false, bool bPlayEndCap = false) {
+#ifndef P2VR_PORTAL1	// the laser is Portal 2 only
 		typedef int(__thiscall* tStopEmission)(void* thisptr, bool bInfiniteOnly, bool bRemoveAllParticles, bool bWakeOnStop, bool bPlayEndCap);
 		static tStopEmission oStopEmission = (tStopEmission)(g_Game->m_Offsets->StopEmission.address);
 
 		oStopEmission(this, bInfiniteOnly, bRemoveAllParticles, bWakeOnStop, bPlayEndCap);
+#endif
 	};
 };
 
@@ -30,4 +34,4 @@ public:
 	inline VMatrix MatrixThisToLinked() {
 		return *(VMatrix*)((uintptr_t)this + 0x4C4);
 	};
-};
+};

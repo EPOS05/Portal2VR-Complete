@@ -4,6 +4,7 @@
 #include <d3d9.h>
 #include "MinHook.h"
 #include "bitbuf.h"
+#include "mod_log.h"
 
 class Game;
 class VR;
@@ -36,8 +37,19 @@ struct Hook {
 
 	int createHook(LPVOID targetFunc, LPVOID detourFunc)
 	{
-		if (MH_CreateHook(targetFunc, detourFunc, reinterpret_cast<LPVOID *>(&fOriginal)) != MH_OK)
+		const MH_STATUS created = MH_CreateHook(targetFunc, detourFunc, reinterpret_cast<LPVOID *>(&fOriginal));
+		if (created != MH_OK)
 		{
+			// Why, and where: MinHook's reason, the memory at the target and its first bytes
+			MEMORY_BASIC_INFORMATION memory = {};
+			VirtualQuery(targetFunc, &memory, sizeof(memory));
+			char details[256];
+			int used = sprintf_s(details, sizeof(details), "%s: target %p, module base %p, state %lx, protect %lx, bytes",
+				MH_StatusToString(created), targetFunc, memory.AllocationBase, memory.State, memory.Protect);
+			if (memory.State == MEM_COMMIT && !(memory.Protect & (PAGE_NOACCESS | PAGE_GUARD)))
+				for (int i = 0; i < 8; ++i)
+					used += sprintf_s(details + used, sizeof(details) - used, " %02x", static_cast<const unsigned char *>(targetFunc)[i]);
+			modLog("hooks", details);
 			char errorString[512];
 			sprintf_s(errorString, 512, "Failed to create hook with this signature: %s", typeid(T).name());
 			Game::errorMsg(errorString);
@@ -431,4 +443,4 @@ public:
 	static inline tEntindex EntityIndex;
 	static inline tGetOwner GetOwner;
 	static inline tGetFullScreenTexture GetFullScreenTexture;
-};
+};

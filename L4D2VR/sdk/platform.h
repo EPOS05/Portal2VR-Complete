@@ -1792,8 +1792,7 @@ inline uint64 Plat_Rdtsc()
 #if defined( _MSC_VER ) && ( _MSC_VER >= 1400 )
 	return ( uint64 )__rdtsc();
 #else
-	__asm rdtsc;
-	__asm ret;
+	return ( uint64 )__builtin_ia32_rdtsc();
 #endif
 #elif defined( __i386__ )
 	uint64 val;

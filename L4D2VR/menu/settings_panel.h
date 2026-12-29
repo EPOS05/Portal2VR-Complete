@@ -1,8 +1,7 @@
 // The in-game "VR SETTINGS" panel: what it shows, how it reacts to a pointer, and how it draws itself.
 //
 // This file (and settings_panel.cpp / canvas.*) deliberately know nothing about Windows, OpenVR or Source.
-// vr.cpp feeds it pointer events and shows its layers() as SteamVR overlays; menu/preview.cpp draws the same
-// panel to a PNG on any machine so the look can be checked without a headset.
+// vr.cpp feeds it pointer events and shows its layers() as SteamVR overlays.
 #pragma once
 #include "canvas.h"
 #include "save_list.h"

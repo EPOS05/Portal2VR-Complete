@@ -30,6 +30,7 @@ from typing import Callable, Dict, List, Optional
 from . import paths
 from .fsutil import HashCache, atomic_write_text
 from .modconfig import ConfigFile
+from .components import FILE as MOD_VERSION_FILE, mod_label, read_mod_version
 from .updater import VERSION_FILE, read_version
 
 log = logging.getLogger("pvr.installer")
@@ -61,6 +62,18 @@ class ModStatus:
     source_version: Optional[str] = None
     missing: List[str] = field(default_factory=list)
     outdated: List[str] = field(default_factory=list)
+    installed_mod: str = ""     # the mod's own number, as recorded when it was installed
+    source_mod: str = ""        # the mod's own number in the launcher's files
+
+    @property
+    def mod_version(self) -> str:
+        """The mod version to show: the installed one, else the one ready to install."""
+        if not self.installed_version:
+            return mod_label(self.source_version, self.source_mod)
+        number = self.installed_mod
+        if not number and self.installed_version == self.source_version:
+            number = self.source_mod        # installed by a launcher that didn't record it
+        return mod_label(self.installed_version, number)
 
     @property
     def launchable(self) -> bool:
@@ -85,7 +98,7 @@ def list_mod_files(source_dir: Path) -> List[str]:
     for root, _dirs, files in os.walk(source_dir):
         for fn in files:
             rel = os.path.relpath(os.path.join(root, fn), source_dir).replace("\\", "/")
-            if rel != VERSION_FILE:
+            if rel not in (VERSION_FILE, MOD_VERSION_FILE):     # information, not game files
                 out.append(rel)
     return sorted(out)
 
@@ -188,6 +201,16 @@ class Installer:
 
     # -- status -----------------------------------------------------------
     def status(self) -> ModStatus:
+        st = self._status()
+        st.source_mod = read_mod_version(self.source)
+        if st.installed_version:
+            try:
+                st.installed_mod = self._record().get("mod", "")
+            except InstallError:
+                pass
+        return st
+
+    def _status(self) -> ModStatus:
         if not self.game.is_dir():
             return ModStatus(ModState.NO_GAME)
         files = list_mod_files(self.source)
@@ -340,7 +363,7 @@ class Installer:
                     "mod": sorted(set((entry or {}).get("mod", [])) | {self.hashes.sha256(self.source / rel)}),
                     "original": self.hashes.sha256(orig) if orig.is_file() else None,
                 }
-            self._write_record({"version": record.get("version"), "files": {**old, **entries}})
+            self._write_record({**record, "files": {**old, **entries}})
         except Exception as exc:
             for t in created_tmp:
                 t.unlink(missing_ok=True)
@@ -372,7 +395,7 @@ class Installer:
         for rel, entry in entries.items():          # install finished: only the new hashes count
             if rel.lower() != CONFIG_REL.lower():
                 entry["mod"] = [self.hashes.sha256(self.source / rel)]
-        self._write_record({"version": src_version, "files": entries})
+        self._write_record({"version": src_version, "mod": read_mod_version(self.source), "files": entries})
         report(1.0, "Installed")
         return notes
 

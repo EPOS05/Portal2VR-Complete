@@ -121,3 +121,30 @@ def test_archive_without_mod_is_rejected_and_old_files_survive(server, tmp_path)
     with pytest.raises(UpdateError, match="does not look like"):
         download_and_stage(rel, dest)
     assert (dest / "modfiles" / "keep.txt").exists()
+
+
+def listing(server, *tags):
+    """An API answer holding one release per tag, in the order given."""
+    asset = {"name": "PortalVRComplete.zip", "browser_download_url": "https://example/z", "size": 1}
+    server.routes["/api"] = (200, json.dumps([{"tag_name": t, "assets": [asset]} for t in tags]).encode(), {})
+    return fetch_bundle(api_url=server.url + "/api")
+
+
+@pytest.mark.parametrize("tag, mod, launcher", [
+    ("launcher-v5.5.0-mod-v5.5.0", "v5.5.0", "launcher-v5.5.0"),
+    ("v9.0.0", "v9.0.0", "launcher-v9.0.0"),
+    ("9.0.1", "v9.0.1", "launcher-v9.0.1"),
+])
+def test_both_tag_formats(server, tag, mod, launcher):
+    got_mod, got_launcher = listing(server, tag)
+    assert (got_mod.tag, got_launcher.tag) == (mod, launcher)
+
+
+def test_highest_version_wins_over_list_order(server):
+    mod, _ = listing(server, "launcher-v5.9.0-mod-v5.9.0", "v9.0.10", "v9.0.2")
+    assert mod.tag == "v9.0.10"
+
+
+def test_other_tags_are_ignored(server):
+    with pytest.raises(UpdateError, match="No downloadable release"):
+        listing(server, "nightly", "v9", "v9.0.0-test")

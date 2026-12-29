@@ -1,0 +1,32 @@
+TurnSpeed=0.15
+SnapTurning=true
+SnapTurnAngle=45.0
+LeftHanded=false
+VRScale=43.2 # Real word units to source units scale
+IPDScale=1.0 # Scale of interpupillary distance 
+6DOF=true
+RoomScale=false # Walking in your room moves you in the game (needs 6DOF)
+RoomScalePortals=false # Walk and peek through portals in your room. Needs RoomScale
+ApplyPitchAndRollPortalRotationOffset=false # Tilt the view with the exit portal, then level out
+PortallingDetectionDistanceThreshold=35.0 # View jump (game units) that counts as going through a portal
+CameraUprightRecoverySpeed=0.2 # 0.01 (slow) to 1.0 (instant)
+VignetteWalking=0.0 # 0 = off, 1 = black edges while walking with the stick
+VignetteAfterPortal=1.0 # 0 = off, only matters with the portal tilt above
+GunCollision=false # Walls stop the gun in your hand
+PauseMenuVR=false # VR main and pause menus. false = Portal 2's own menus
+MenuDistance=1.3 # How far away the VR menu is, in metres (0.8 - 2.5)
+HapticStrength=1.0 # Controller vibration, 0 (off) to 1
+HeldObjectGap=20 # How far from your hand carried objects sit, on top of their size (-12 closer to 40 further)
+PhysicalCrouch=false # Duck in real life to duck in the game (recentre while standing)
+CrouchDepth=0.35 # How far down counts as ducking, in metres
+FastSubmit=true # More frames per second. Turn off if the picture glitches
+CrosshairSize=1.0 # Size of the aim dot, or of VR\crosshair.png if you put one there
+AimMode=2 # 0 = None, 1 = Dot where the shot lands, 2 = Laser beam
+AntiAliasing=0 # 0, 2, 4, 8
+RenderWindow=0 # Whether or not to render the game a third time for the window, yes you heard it right, so use this wisely
+ViewmodelPosCustomOffsetX=0.0
+ViewmodelPosCustomOffsetY=0.0
+ViewmodelPosCustomOffsetZ=0.0
+ViewmodelAngCustomOffsetX=0.0
+ViewmodelAngCustomOffsetY=0.0
+ViewmodelAngCustomOffsetZ=0.0

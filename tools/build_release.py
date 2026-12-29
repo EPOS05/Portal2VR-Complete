@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 # Portal VR Complete. Copyright (C) 2026 EPOS05
 # SPDX-License-Identifier: GPL-3.0-only
-"""Build a ready-to-upload release:  python tools/build_release.py --launcher 4.3.0 --mod 0.5.0
+"""Build a ready-to-upload release:  python tools/build_release.py --version 5.5.0 --portal2 0.8.1
+
+--version is the project's number (launcher, tag and updates); --portal2 is the Portal 2 mod's own number.
 
 Builds the mod DLL, runs the tests, builds the launcher, writes release/PortalVRComplete.zip and opens a filled-in
 GitHub release page. Run without options and it asks for the versions. --skip-dll reuses the DLL in modfiles/bin.
@@ -21,6 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 INIT = ROOT / "launcher" / "pvr" / "__init__.py"
 MODVER = ROOT / "modfiles" / "version.json"
+MODNUM = ROOT / "modfiles" / "mod_version.json"
 
 
 def run(*cmd, cwd=ROOT):
@@ -51,34 +54,45 @@ def screenshots():
 
 
 def ask(label, current):
-    return input(f"{label} version [{current}] (Enter = keep): ").strip() or current
+    return input(f"{label} [{current}] (Enter = keep): ").strip() or current
 
 
 def check(label, version):
     version = version.lstrip("vV")
-    if not re.fullmatch(r"\d+(\.\d+)*(-[\w.]+)?", version) or (label == "Launcher" and "-" in version):
-        sys.exit(f"{label} version '{version}' is not valid. Use numbers like 4.3.0")
+    if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+        sys.exit(f"{label} '{version}' is not valid. Use three numbers, like 5.5.0")
     return version
+
+
+def description(portal2, before, launcher_notes):
+    state = "unchanged" if portal2 == before else "updated"
+    return (f"Portal 2 mod: {portal2} ({state})\nLauncher: {launcher_notes}\n\n"
+            "Download PortalVRComplete.zip, unzip it and run portal_vr_complete.exe.")
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--launcher", help="new launcher version, e.g. 4.3.0")
-    ap.add_argument("--mod", help="new mod version, e.g. 0.5.0")
+    ap.add_argument("--version", help="new project version, e.g. 5.5.0")
+    ap.add_argument("--portal2", help="the Portal 2 mod's own version, e.g. 0.8.1")
+    ap.add_argument("--launcher-notes", help="what changed in the launcher (default: no changes)")
     ap.add_argument("--skip-dll", action="store_true")
     ap.add_argument("--skip-tests", action="store_true")
     ap.add_argument("--skip-screenshots", action="store_true")
     args = ap.parse_args()
 
     text = INIT.read_bytes().decode()
-    launcher = re.search(r'__version__ = "([^"]*)"', text).group(1)
-    mod = json.loads(MODVER.read_text(encoding="utf-8"))["tag"].lstrip("v")
-    if len(sys.argv) == 1 and sys.stdin.isatty():
-        args.launcher, args.mod = ask("Launcher", launcher), ask("Mod", mod)
-    launcher = check("Launcher", args.launcher or launcher)
-    mod = "v" + check("Mod", args.mod or mod)
-    INIT.write_bytes(re.sub(r'__version__ = "[^"]*"', f'__version__ = "{launcher}"', text).encode())
-    MODVER.write_text(json.dumps({"tag": mod}), encoding="utf-8")
+    current = re.search(r'__version__ = "([^"]*)"', text).group(1)
+    before = json.loads(MODNUM.read_text(encoding="utf-8"))["version"]      # the last release's number
+    interactive = len(sys.argv) == 1 and sys.stdin.isatty()
+    if interactive:
+        args.version = ask("Project version", current)
+        args.portal2 = ask("Portal 2 mod version", before)
+        args.launcher_notes = input("What changed in the launcher? (Enter = no changes): ").strip()
+    version = check("Project version", args.version or current)
+    portal2 = check("Portal 2 mod version", args.portal2 or before)
+    INIT.write_bytes(re.sub(r'__version__ = "[^"]*"', f'__version__ = "{version}"', text).encode())
+    MODVER.write_text(json.dumps({"tag": f"v{version}"}), encoding="utf-8")
+    MODNUM.write_text(json.dumps({"version": portal2}), encoding="utf-8")
 
     if not args.skip_dll:
         build_dll()
@@ -106,11 +120,11 @@ def main():
             if f.is_file() and f.suffix not in (".log", ".pdb"):
                 z.write(f, f.relative_to(dist))
 
-    tag = f"launcher-v{launcher}-mod-{mod}"
+    tag = f"launcher-v{version}-mod-v{version}"
     page = f"https://github.com/{repo()}/releases/new?" + urllib.parse.urlencode({
-        "tag": tag, "title": f"Launcher {launcher}, mod {mod[1:]}",
-        "body": "Download PortalVRComplete.zip, unzip it and run portal_vr_complete.exe."})
-    print(f"\nReady: {out / 'PortalVRComplete.zip'}\nDrag that file onto the release page and press Publish release.\nCommit imgs/ too if the screenshots changed.\n{page}")
+        "tag": tag, "title": f"Portal VR Complete {version}",
+        "body": description(portal2, before, args.launcher_notes or "no changes")})
+    print(f"\nReady: {out / 'PortalVRComplete.zip'}\nDrag that file onto the release page and press Publish release.\nCommit modfiles/version.json, modfiles/mod_version.json, launcher/pvr/__init__.py, and imgs/ if the screenshots changed.\n{page}")
     if os.name == "nt":
         os.startfile(out)
         webbrowser.open(page)

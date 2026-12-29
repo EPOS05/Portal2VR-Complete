@@ -191,6 +191,10 @@ public:
 
 	virtual bool ShouldHitEntity(IHandleEntity *pServerEntity, int contentsMask)
 	{
+#ifdef P2VR_PORTAL1
+		// Portal 1 has different slots for IsNPC/IsPlayer: only skip the one tracing.
+		return pServerEntity != m_pPassEnt;
+#endif
 		C_BasePlayer *pEntity = (C_BasePlayer *)pServerEntity;
 		if (!pEntity)
 			return true;
@@ -230,7 +234,9 @@ struct Ray_t
 	VectorAligned  m_Delta;	// direction + length of the ray
 	VectorAligned  m_StartOffset;	// Add this to m_Start to get the actual ray start
 	VectorAligned  m_Extents;	// Describes an axis aligned box extruded along a ray
+#ifndef P2VR_PORTAL1
 	const matrix3x4_t *m_pWorldAxisTransform;
+#endif
 	bool	m_IsRay;	// are the extents zero?
 	bool	m_IsSwept;	// is delta != 0?
 
@@ -244,7 +250,9 @@ struct Ray_t
 		VectorClear(m_Extents); 
 		m_IsRay = true;
 
+#ifndef P2VR_PORTAL1
 		m_pWorldAxisTransform = 0;
+#endif
 
 		// Offset m_Start to be in the center of the box...
 		VectorClear(m_StartOffset);
@@ -296,7 +304,9 @@ class IEngineTrace
 public:
 
 	virtual void	GetPointContents() = 0;
+#ifndef P2VR_PORTAL1
 	virtual void	GetPointContents_WorldOnly() = 0;
+#endif
 	virtual void	GetPointContents_Collideable() = 0;
 	virtual void	ClipRayToEntity() = 0;
 	virtual void	ClipRayToCollideable() = 0;
@@ -304,4 +314,4 @@ public:
 };
 
 
-typedef void(__fastcall *tTraceRay)(void *thisptr, void *not_edx, Ray_t &ray, unsigned int fMask, CTraceFilter *pTraceFilter, CGameTrace *pTrace);
+typedef void(__fastcall *tTraceRay)(void *thisptr, void *not_edx, Ray_t &ray, unsigned int fMask, CTraceFilter *pTraceFilter, CGameTrace *pTrace);

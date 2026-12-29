@@ -61,6 +61,11 @@
     <LibraryPath>$(DXSDK_DIR)Lib\x86;$(SolutionDir)thirdparty\openvr\lib\win32;$(LibraryPath)</LibraryPath>
   </PropertyGroup>
 
+  <!-- Portal 1 build: msbuild l4d2vr.sln /p:Configuration=Release /p:Platform=x86 /p:PortalGame=1 -->
+  <PropertyGroup Condition="'$(PortalGame)'=='1'">
+    <OutDir>$(SolutionDir)build_out\portal1\$(Configuration)\</OutDir>
+    <IntDir>$(SolutionDir)build_out\portal1\obj\$(Configuration)\</IntDir>
+  </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <ClCompile>
       <WarningLevel>Level3</WarningLevel>
@@ -114,6 +119,14 @@
     </Link>
     <PostBuildEvent>
       <Command>copy /Y "$(OutDir)$(TargetName)$(TargetExt)" "$(SolutionDir)modfiles\bin\$(TargetName)$(TargetExt)"</Command>
+    </PostBuildEvent>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(PortalGame)'=='1'">
+    <ClCompile>
+      <PreprocessorDefinitions>P2VR_PORTAL1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <PostBuildEvent>
+      <Command>copy /Y "$(OutDir)$(TargetName)$(TargetExt)" "$(SolutionDir)modfiles_portal1\bin\$(TargetName)$(TargetExt)"</Command>
     </PostBuildEvent>
   </ItemDefinitionGroup>
 
@@ -526,7 +539,8 @@
     <ClCompile Include="..\dxvk\src\vulkan\vulkan_presenter.cpp" />
     <ClCompile Include="dllmain.cpp" />
     <ClCompile Include="game.cpp" />
-    <ClCompile Include="hooks.cpp" />
+    <ClCompile Include="hooks.cpp" Condition="'$(PortalGame)'!='1'" />
+    <ClCompile Include="portal1\hooks_portal1.cpp" Condition="'$(PortalGame)'=='1'" />
     <ClCompile Include="sdk\bitbuf.cpp" />
     <ClCompile Include="sdk\checksum_crc.cpp" />
     <ClCompile Include="sdk\newbitbuf.cpp" />

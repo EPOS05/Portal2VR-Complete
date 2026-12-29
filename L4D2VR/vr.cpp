@@ -15,7 +15,21 @@
 #include <algorithm>
 #include <d3d9_vr.h>
 #include "menu/settings_panel.h"
+#ifdef P2VR_PORTAL1
+#include "portal1/menu_size.h"
+#include "portal1/laser_portal1.h"
+#endif
 #include "mod_log.h"
+
+// Portal 1 startup trace: how far VR got, and whether the eye hook's address is still the one that was found.
+#ifdef P2VR_PORTAL1
+#define P1_TRACE(step) do { char line_[160]; \
+    sprintf_s(line_, sizeof(line_), "VR: %s, RenderView %p, VR size %u", step, \
+        reinterpret_cast<void *>(m_Game->m_Offsets->RenderView.address), static_cast<unsigned>(sizeof(VR))); \
+    modLog("mod", line_); } while (0)
+#else
+#define P1_TRACE(step) do {} while (0)
+#endif
 
 VR::VR(Game *game) 
 {
@@ -80,8 +94,10 @@ VR::VR(Game *game)
     }
     m_Fov = 2.0f * atan(tanHalfFov[0]) * 360 / (3.14159265358979323846 * 2);
 
+    P1_TRACE("SteamVR ready");
     InstallApplicationManifest("manifest.vrmanifest");
     SetActionManifest("action_manifest.json");
+    P1_TRACE("controls loaded");
 
     std::thread configParser(&VR::WaitForConfigUpdate, this);
     configParser.detach();
@@ -89,7 +105,9 @@ VR::VR(Game *game)
     while (!g_D3DVR9) 
         Sleep(10);
 
+    P1_TRACE("graphics device found");
     g_D3DVR9->GetBackBufferData(&m_VKBackBuffer);
+    P1_TRACE("screen image read");
     m_Overlay = vr::VROverlay();
     m_Overlay->CreateOverlay("MenuOverlayKey", "MenuOverlay", &m_MainMenuHandle);
     //m_Overlay->CreateOverlay("HUDOverlayKey", "HUDOverlay", &m_HUDHandle);
@@ -98,8 +116,10 @@ VR::VR(Game *game)
     m_Overlay->SetOverlayFlag(m_MainMenuHandle, vr::VROverlayFlags_SendVRDiscreteScrollEvents, true);
     //m_Overlay->SetOverlayFlag(m_HUDHandle, vr::VROverlayFlags_SendVRDiscreteScrollEvents, true);
 
-    int windowWidth, windowHeight;
+#ifndef P2VR_PORTAL1
+    int windowWidth, windowHeight;      // nothing here uses it
     m_Game->m_MaterialSystem->GetRenderContext()->GetWindowSize(windowWidth, windowHeight);
+#endif
 
     //const vr::HmdVector2_t mouseScaleHUD = {windowWidth, windowHeight};
     //m_Overlay->SetOverlayMouseScale(m_HUDHandle, &mouseScaleHUD);
@@ -108,10 +128,14 @@ VR::VR(Game *game)
     m_Overlay->SetOverlayCurvature(m_MainMenuHandle, 0.15f);
     m_Overlay->SetOverlayMouseScale(m_MainMenuHandle, &mouseScaleMenu);
 
+    P1_TRACE("overlay made");
     InitSettingsPanel();
+    P1_TRACE("settings panel made");
     m_Vgui.Init(m_Game->m_VguiSurface, m_Game->GetInterface("vgui2.dll", "VGUI_Panel009"));
+    P1_TRACE("menus checked");
 
     UpdatePosesAndActions();
+    P1_TRACE("first poses received");
 
     m_IsInitialized = true;
     m_IsVREnabled = true;
@@ -224,6 +248,47 @@ void VR::Update()
         } 
     }
 
+#ifdef P2VR_PORTAL1
+    // The game lays its menus out for whatever it is drawing into at that moment. Here that is a picture the size of
+    // an eye, which made them too large for the window, so give the menus the window's size.
+    {
+        int width = 0, height = 0;
+        m_Game->m_EngineClient->GetScreenSize(width, height);
+        if (width > 0 && height > 0)
+        {
+            p1menu::width = width;
+            p1menu::height = height;
+            p1menu::Install();
+            m_Game->m_VguiSurface->ForceScreenSizeOverride(true, width, height);
+
+            // The menus were first laid out before this, for the eye-sized picture, and keep that layout until
+            // they are told the size changed. Tell them once, and again if the window's size changes.
+            static int laidOutWidth = 0, laidOutHeight = 0;
+            if (width != laidOutWidth || height != laidOutHeight)
+            {
+                const int oldWidth = laidOutWidth ? laidOutWidth : static_cast<int>(m_RenderWidth);
+                const int oldHeight = laidOutHeight ? laidOutHeight : static_cast<int>(m_RenderHeight);
+                laidOutWidth = width;
+                laidOutHeight = height;
+                m_Game->m_VguiSurface->OnScreenSizeChanged(oldWidth, oldHeight);
+                modLog("mod", "menus laid out again for " + std::to_string(width) + "x" + std::to_string(height));
+            }
+        }
+    }
+    // The game shows the world a tenth of a second late, to smooth over a network that is not there when playing
+    // alone. Coming out of a ceiling portal that delay shows you walking in a second time. Two ticks is enough.
+    {
+        static bool wasInGame = false;
+        const bool inGame = m_Game->m_EngineClient->IsInGame();
+        if (inGame && !wasInGame)
+        {
+            m_Game->ClientCmd("cl_updaterate 66; cl_interp_ratio 2; cl_interp 0.03");
+            modLog("mod", "view delay shortened");
+        }
+        wasInGame = inGame;
+    }
+#endif
+
     SubmitVRTextures();
     UpdatePosesAndActions();
     UpdateTracking();
@@ -238,6 +303,7 @@ void VR::Update()
     if (menuOpen) {
         HideVignette();
         HideAimDot();
+        HideAimLaser();
         HideWallFade();
         m_RoomScaleHasReference = false;
         ReleaseHeldCommands();      // input stops here, so nothing may stay pressed
@@ -258,6 +324,11 @@ void VR::Update()
 
 void VR::CreateVRTextures()
 {
+#ifdef P2VR_PORTAL1
+    constexpr auto kSizeMode = RT_SIZE_LITERAL;
+#else
+    constexpr auto kSizeMode = RT_SIZE_NO_CHANGE;
+#endif
     int windowWidth, windowHeight;
 
     IMatRenderContext* rndrContext = m_Game->m_MaterialSystem->GetRenderContext();
@@ -265,27 +336,31 @@ void VR::CreateVRTextures()
     rndrContext->Release();
 
 
+#ifndef P2VR_PORTAL1
     m_Game->m_MaterialSystem->isGameRunning = false;
+#endif
     m_Game->m_MaterialSystem->BeginRenderTargetAllocation();
+#ifndef P2VR_PORTAL1
     m_Game->m_MaterialSystem->isGameRunning = true;
+#endif
 
     m_CreatingTextureID = Texture_LeftEye;
-    m_LeftEyeTexture = m_Game->m_MaterialSystem->CreateNamedRenderTargetTextureEx("leftEye0", m_RenderWidth, m_RenderHeight, RT_SIZE_NO_CHANGE, m_Game->m_MaterialSystem->GetBackBufferFormat(), MATERIAL_RT_DEPTH_SEPARATE, TEXTUREFLAGS_NOMIP);
+    m_LeftEyeTexture = m_Game->m_MaterialSystem->CreateNamedRenderTargetTextureEx("leftEye0", m_RenderWidth, m_RenderHeight, kSizeMode, m_Game->m_MaterialSystem->GetBackBufferFormat(), MATERIAL_RT_DEPTH_SEPARATE, TEXTUREFLAGS_NOMIP);
     
     m_CreatingTextureID = Texture_RightEye;
-    m_RightEyeTexture = m_Game->m_MaterialSystem->CreateNamedRenderTargetTextureEx("rightEye0", m_RenderWidth, m_RenderHeight, RT_SIZE_NO_CHANGE, m_Game->m_MaterialSystem->GetBackBufferFormat(), MATERIAL_RT_DEPTH_SEPARATE, TEXTUREFLAGS_NOMIP);
+    m_RightEyeTexture = m_Game->m_MaterialSystem->CreateNamedRenderTargetTextureEx("rightEye0", m_RenderWidth, m_RenderHeight, kSizeMode, m_Game->m_MaterialSystem->GetBackBufferFormat(), MATERIAL_RT_DEPTH_SEPARATE, TEXTUREFLAGS_NOMIP);
 
     m_CreatingTextureID = Texture_HUD;
-    m_HUDTexture = m_Game->m_MaterialSystem->CreateNamedRenderTargetTextureEx("vrHUD", m_RenderWidth, m_RenderHeight, RT_SIZE_NO_CHANGE, m_Game->m_MaterialSystem->GetBackBufferFormat(), MATERIAL_RT_DEPTH_SHARED, TEXTUREFLAGS_NOMIP);
+    m_HUDTexture = m_Game->m_MaterialSystem->CreateNamedRenderTargetTextureEx("vrHUD", m_RenderWidth, m_RenderHeight, kSizeMode, m_Game->m_MaterialSystem->GetBackBufferFormat(), MATERIAL_RT_DEPTH_SHARED, TEXTUREFLAGS_NOMIP);
     
     m_CreatingTextureID = Texture_Zoom;
-    m_ZoomTexture = m_Game->m_MaterialSystem->CreateNamedRenderTargetTextureEx("vrZoom", menu::kScopeViewW, menu::kScopeViewH, RT_SIZE_NO_CHANGE, m_Game->m_MaterialSystem->GetBackBufferFormat(), MATERIAL_RT_DEPTH_SEPARATE, TEXTUREFLAGS_NOMIP);
+    m_ZoomTexture = m_Game->m_MaterialSystem->CreateNamedRenderTargetTextureEx("vrZoom", menu::kScopeViewW, menu::kScopeViewH, kSizeMode, m_Game->m_MaterialSystem->GetBackBufferFormat(), MATERIAL_RT_DEPTH_SEPARATE, TEXTUREFLAGS_NOMIP);
 
     m_CreatingTextureID = Texture_Scope;
-    m_ScopeTexture = m_Game->m_MaterialSystem->CreateNamedRenderTargetTextureEx("vrScope", menu::kScopeWidth, menu::kScopeHeight, RT_SIZE_NO_CHANGE, IMAGE_FORMAT_BGRA8888, MATERIAL_RT_DEPTH_SHARED, TEXTUREFLAGS_NOMIP);
+    m_ScopeTexture = m_Game->m_MaterialSystem->CreateNamedRenderTargetTextureEx("vrScope", menu::kScopeWidth, menu::kScopeHeight, kSizeMode, IMAGE_FORMAT_BGRA8888, MATERIAL_RT_DEPTH_SHARED, TEXTUREFLAGS_NOMIP);
 
     m_CreatingTextureID = Texture_Blank;
-    m_BlankTexture = m_Game->m_MaterialSystem->CreateNamedRenderTargetTextureEx("blankTexture", 512, 512, RT_SIZE_NO_CHANGE, m_Game->m_MaterialSystem->GetBackBufferFormat(), MATERIAL_RT_DEPTH_SHARED, TEXTUREFLAGS_NOMIP);
+    m_BlankTexture = m_Game->m_MaterialSystem->CreateNamedRenderTargetTextureEx("blankTexture", 512, 512, kSizeMode, m_Game->m_MaterialSystem->GetBackBufferFormat(), MATERIAL_RT_DEPTH_SHARED, TEXTUREFLAGS_NOMIP);
     
     m_CreatingTextureID = Texture_None;
 
@@ -576,6 +651,28 @@ void VR::SubmitVRTextures()
             vr::VRCompositor()->Submit(vr::Eye_Right, &m_VKBlankTexture.m_VRTexture, NULL, vr::Submit_Default);
             return;
         }
+
+#ifdef P2VR_PORTAL1
+        // The sizes that decide which part of the picture the menu panel shows, once each time they change
+        {
+            int engineWidth = 0, engineHeight = 0, menuWidth = 0, menuHeight = 0;
+            m_Game->m_EngineClient->GetScreenSize(engineWidth, engineHeight);
+            m_Game->m_VguiSurface->GetScreenSize(menuWidth, menuHeight);
+            static int last = 0;
+            const int now = engineWidth * 31 + menuWidth * 7 + menuHeight + (m_Game->m_EngineClient->IsInGame() ? 1 : 0);
+            if (now != last)
+            {
+                last = now;
+                char line[220];
+                sprintf_s(line, sizeof(line), "menu sizes: engine %dx%d, menus %dx%d, picture at start %ux%u, eye %ux%u, in game %d",
+                    engineWidth, engineHeight, menuWidth, menuHeight, m_VKBackBuffer.m_VulkanData.m_nWidth,
+                    m_VKBackBuffer.m_VulkanData.m_nHeight, m_RenderWidth, m_RenderHeight,
+                    m_Game->m_EngineClient->IsInGame() ? 1 : 0);
+                modLog("mod", line);
+                modLog("mod", std::string("started with: ") + GetCommandLineA());
+            }
+        }
+#endif
 
         vr::VRTextureBounds_t bounds{ 0, 0, 1, 1 };
         if (m_Game->m_EngineClient->IsInGame())
@@ -1502,6 +1599,21 @@ void VR::ResetPosition()
     m_StandingHeight = m_Center.z;
 }
 
+// A portal turns the view in the middle of a frame, but the hands and head are only read again after that frame is
+// drawn. Turn what was read already, or the gun and the hand are a frame behind.
+void VR::TurnHands(float degrees)
+{
+    Vector *all[] = { &m_HmdPosRelative, &m_RightControllerPosRel, &m_GunPush,
+        &m_RightControllerForward, &m_RightControllerRight, &m_RightControllerUp,
+        &m_LeftControllerForward, &m_LeftControllerRight, &m_LeftControllerUp,
+        &m_ViewmodelForward, &m_ViewmodelRight, &m_ViewmodelUp };
+    for (Vector *v : all)
+        VectorPivotXY(*v, { 0, 0, 0 }, degrees);
+    m_RightControllerAngAbs.y += degrees;
+    m_LeftControllerAngAbs.y += degrees;
+    m_RightControllerAngAbs.Normalize();
+}
+
 void VR::UpdateTracking()
 {
     GetPoses();
@@ -1511,6 +1623,7 @@ void VR::UpdateTracking()
     if (!localPlayer)
     {
         HideAimDot();
+        HideAimLaser();
         HideVignette();
         HideWallFade();
         m_RoomScaleLeftover = Vector(0, 0, 0);
@@ -1625,7 +1738,12 @@ void VR::UpdateTracking()
     QAngle::VectorAngles(m_RightControllerForward, m_RightControllerUp, m_RightControllerAngAbs);
     m_RightControllerAngAbs.Normalize();
 
+#ifdef P2VR_PORTAL1
+    // Portal's gun model has its origin elsewhere. The closest found by hand in the headset so far.
+    PositionAngle viewmodelOffset = PositionAngle{ {19, 8, -9}, {-6,-4,0} };
+#else
     PositionAngle viewmodelOffset = PositionAngle{ {8, 0, 1}, {0,0,0} };   // Portal 2 gun in the hand, measured in the headset
+#endif
 
     // Apply both hardcoded and custom (from config) viewmodel offsets here:
     m_ViewmodelPosOffset = viewmodelOffset.position + m_ViewmodelPosCustomOffset;
@@ -1926,6 +2044,9 @@ void VR::UpdateCrouchCompensation(const void *localPlayer)
 {
     constexpr float kStandingEyes = 64.0f, kDuckDrop = 36.0f;
     m_CrouchLift = 0.0f;
+#ifdef P2VR_PORTAL1
+    return;
+#endif
     if (!m_CrouchCompensating || !localPlayer)
         return;
     const Vector &feet = *reinterpret_cast<const Vector *>(static_cast<const uint8_t *>(localPlayer) + 0x12C);
@@ -2179,6 +2300,15 @@ QAngle TransformAnglesToWorldSpace(const QAngle& angles, const matrix3x4_t& pare
 
 
 Vector VR::TraceEye(uint32_t* localPlayer, Vector cameraPos, Vector eyePos, QAngle& eyeAngle) {
+#ifdef P2VR_PORTAL1
+    // Keep your eyes out of walls.
+    CGameTrace wall;
+    Ray_t line;
+    CTraceFilterSkipNPCsAndPlayers skip((IHandleEntity*)localPlayer, 0);
+    line.Init(cameraPos, eyePos);
+    m_Game->m_EngineTrace->TraceRay(line, MASK_SHOT | MASK_SHOT_HULL, &skip, &wall);
+    return wall.DidHit() ? cameraPos + (eyePos - cameraPos) * std::max(0.0f, wall.fraction - 0.05f) : eyePos;
+#endif
     CGameTrace trTestObstructionsNearPortals;
     Ray_t ray;
     CTraceFilterSkipNPCsAndPlayers tracefilter((IHandleEntity*)localPlayer, 0);
@@ -2623,6 +2753,9 @@ void VR::UpdateEventHaptics(const void *localPlayer)
         m_WasHolding = holding;
     }
 
+#ifdef P2VR_PORTAL1
+    return;
+#endif
     // Landing: falling fast, then suddenly not. Harder landings buzz harder.
     const auto now = std::chrono::steady_clock::now();
     const float seconds = std::chrono::duration<float>(now - m_FallSampleTime).count();
@@ -2650,6 +2783,10 @@ void VR::UpdateAim(void *localPlayer)
     m_EffectsThroughPortal = PortalBetween(GetRightControllerAbsPos(), m_EffectsPortal)
         && !PortalBetween(GetViewOrigin(m_SetupOrigin), head);
 
+#ifdef P2VR_PORTAL1
+    UpdateAimDot(true);
+    UpdateAimLaser(localPlayer);
+#else
     C_Portal_Player *portalPlayer = (C_Portal_Player*)localPlayer;
     // C_BasePlayer::GetActiveWeapon
     auto activeWeaponAddr = (*(int(__thiscall**)(void*))(*(uintptr_t*)portalPlayer + 968))(portalPlayer);
@@ -2681,7 +2818,134 @@ void VR::UpdateAim(void *localPlayer)
         portalPlayer->m_PointLaser = NULL;
     }
     m_AimBeam = portalPlayer->m_PointLaser;
+#endif
 }
+
+void VR::HideAimLaser()
+{
+    if (m_AimLaserHandle != vr::k_ulOverlayHandleInvalid)
+        m_Overlay->HideOverlay(m_AimLaserHandle);
+}
+
+#ifdef P2VR_PORTAL1
+// Called while the game places the view model: after your movement, before the particles move.
+void VR::MoveAimLaser(void *localPlayer, const Vector &eye)
+{
+    Vector forward, right, up;
+    QAngle::AngleVectors(GetRecommendedViewmodelAbsAngle(), &forward, &right, &up);
+    const Vector muzzle = GetRecommendedViewmodelAbsPos(eye) + forward * m_MuzzleOffset.x
+        + right * m_MuzzleOffset.y + up * m_MuzzleOffset.z;
+    // The far end too: m_AimPos was traced from where you stood a frame ago
+    const Vector before = m_SetupOrigin;
+    m_SetupOrigin = eye;
+    const Vector aim = Trace(static_cast<uint32_t *>(localPlayer));
+    m_SetupOrigin = before;
+    p1laser::Move(localPlayer, muzzle, aim);
+}
+#endif
+
+#ifdef P2VR_PORTAL1
+// A thin beam from the gun's muzzle to where the shot lands, in the colour of the portal fired last.
+void VR::UpdateAimLaser(void *localPlayer)
+{
+    // no gun on screen, no beam (before you pick it up, and in cutscenes)
+    if (m_AimMode != 2 || GetTickCount() - m_GunDrawnTick > 200
+        || !m_Poses[vr::k_unTrackedDeviceIndex_Hmd].bPoseIsValid)
+    {
+        p1laser::Stop(localPlayer);
+        return HideAimLaser();
+    }
+
+    const QAngle gunAngles = GetRecommendedViewmodelAbsAngle();
+    Vector forward, right, up;
+    QAngle::AngleVectors(gunAngles, &forward, &right, &up);
+    const Vector muzzle = GetRecommendedViewmodelAbsPos(m_SetupOrigin) + forward * m_MuzzleOffset.x
+        + right * m_MuzzleOffset.y + up * m_MuzzleOffset.z;
+
+    // Portal 2's beam if its effect loads. MoveAimLaser keeps it on the gun from frame to frame.
+    const int portal = !m_HasShot ? 0 : m_LastShotOrange ? 2 : 1;
+    if (p1laser::Update(localPlayer, muzzle, m_AimPos, portal))
+        return HideAimLaser();
+
+    if (m_AimLaserHandle == vr::k_ulOverlayHandleInvalid)
+    {
+        if (m_Overlay->CreateOverlay("PVRAimLaser", "Portal VR aim laser", &m_AimLaserHandle) != vr::VROverlayError_None)
+        {
+            m_AimLaserHandle = vr::k_ulOverlayHandleInvalid;
+            return;
+        }
+        constexpr int width = 4, height = 64;
+        std::vector<uint8_t> pixels(width * height * 4, 255);
+        for (int i = 0; i < width * height; ++i)
+            pixels[i * 4 + 3] = (i % width == 0 || i % width == width - 1) ? 90 : 230;    // soft edges
+        m_Overlay->SetOverlayRaw(m_AimLaserHandle, pixels.data(), width, height, 4);
+        m_Overlay->SetOverlaySortOrder(m_AimLaserHandle, 1);
+    }
+
+    // Game positions to SteamVR's tracking space, by way of the head (as the aim dot does)
+    const vr::HmdMatrix34_t &head = m_Poses[vr::k_unTrackedDeviceIndex_Hmd].mDeviceToAbsoluteTracking;
+    const Vector eyes = GetViewOrigin(m_SetupOrigin);
+    const auto toTracking = [&](const Vector &point, float out[3])
+    {
+        const Vector delta = point - eyes;
+        const float local[3] = { DotProduct(delta, m_HmdRight) / m_VRScale, DotProduct(delta, m_HmdUp) / m_VRScale,
+                                 m_EyeZ - DotProduct(delta, m_HmdForward) / m_VRScale };
+        for (int r = 0; r < 3; ++r)
+            out[r] = head.m[r][0] * local[0] + head.m[r][1] * local[1] + head.m[r][2] * local[2] + head.m[r][3];
+    };
+    float from[3], to[3], viewer[3];
+    toTracking(muzzle, from);
+    toTracking(m_AimPos, to);
+    toTracking(eyes, viewer);
+
+    float along[3], centre[3], look[3];
+    float length = 0;
+    for (int i = 0; i < 3; ++i)
+    {
+        along[i] = to[i] - from[i];
+        length += along[i] * along[i];
+    }
+    length = sqrtf(length);
+    if (length < 0.05f)
+        return HideAimLaser();
+    for (float &a : along)
+        a /= length;
+    length = (std::min)(length, 60.0f);
+    for (int i = 0; i < 3; ++i)
+    {
+        centre[i] = from[i] + along[i] * length * 0.5f;
+        look[i] = viewer[i] - centre[i];
+    }
+    // Turned about its own length to face the eyes
+    float across[3] = { along[1] * look[2] - along[2] * look[1], along[2] * look[0] - along[0] * look[2],
+                        along[0] * look[1] - along[1] * look[0] };
+    const float size = sqrtf(across[0] * across[0] + across[1] * across[1] + across[2] * across[2]);
+    if (size < 1e-4f)
+        return HideAimLaser();
+    for (float &a : across)
+        a /= size;
+    const float normal[3] = { across[1] * along[2] - across[2] * along[1], across[2] * along[0] - across[0] * along[2],
+                              across[0] * along[1] - across[1] * along[0] };
+
+    vr::HmdMatrix34_t transform;
+    for (int i = 0; i < 3; ++i)
+    {
+        transform.m[i][0] = across[i];
+        transform.m[i][1] = along[i];
+        transform.m[i][2] = normal[i];
+        transform.m[i][3] = centre[i];
+    }
+    constexpr float kWidth = 0.004f;    // metres
+    if (m_LastShotOrange)
+        m_Overlay->SetOverlayColor(m_AimLaserHandle, 1.0f, 0.55f, 0.05f);
+    else
+        m_Overlay->SetOverlayColor(m_AimLaserHandle, 0.15f, 0.55f, 1.0f);
+    m_Overlay->SetOverlayWidthInMeters(m_AimLaserHandle, kWidth);
+    m_Overlay->SetOverlayTexelAspect(m_AimLaserHandle, kWidth * 16.0f / length);     // makes it `length` long
+    m_Overlay->SetOverlayTransformAbsolute(m_AimLaserHandle, vr::VRCompositor()->GetTrackingSpace(), &transform);
+    m_Overlay->ShowOverlay(m_AimLaserHandle);
+}
+#endif
 
 void VR::HideAimDot()
 {
@@ -2975,6 +3239,14 @@ void VR::ParseConfigFile()
     parseOptional("PhysicalCrouch", m_PhysicalCrouch, true);
     parseOptional("CrouchDepth", m_CrouchDepth, 0.35f);
     parseOptional("FastSubmit", m_FastSubmit, true);
+#ifdef P2VR_PORTAL1
+    // Not ported to Portal 1 yet: these rely on Portal 2's internals.
+    m_RoomScale = false;
+    m_RoomScalePortals = false;
+    m_GunCollision = false;
+    m_PauseMenuVR = false;
+    m_PhysicalCrouch = false;
+#endif
     modLog("mod", m_FastSubmit ? "FastSubmit on" : "FastSubmit off");
 }
 

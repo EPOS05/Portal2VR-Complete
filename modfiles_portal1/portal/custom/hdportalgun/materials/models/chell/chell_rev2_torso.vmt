@@ -1,0 +1,15 @@
+"VertexLitGeneric"
+{
+	"$basetexture"		"models/chell/chell_rev2_torso"
+	"$bumpmap"		"models/chell/chell_rev2_torso_n"
+
+	"$phong"			"1"
+	"$phongboost"		"2"
+	"$phongexponent"		"5"
+	"$phongtint"		"[ 1 1 1 ]"
+	"$phongfresnelranges"	"[ .25 .25 .25 ]"
+
+//	"$lightwarptexture"		"models/chell/skin_warp"
+
+	"$surfaceprop"		"flesh"
+}

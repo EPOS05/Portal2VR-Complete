@@ -1,4 +1,7 @@
 #pragma once
+#ifdef P2VR_PORTAL1
+#include "portal1/offsets_portal1.h"
+#else
 #include "sigscanner.h"
 #include "game.h"
 #include "mod_log.h"
@@ -161,3 +164,4 @@ public:
     Offset GetOwner = { "server.dll", 0xD7550, "8B 81 ? ? ? ? 83 F8 FF 74 23 8B 15 ? ? ? ?" };
     //Offset GetActiveWeapon = { "server.dll", 0xD3FD0, "8B 89 ? ? ? ? 83 F9 FF 74 1F 8B 15 ? ? ? ?" };
 };
+#endif

@@ -8,6 +8,11 @@
 #include "d3d9_vr.h"
 
 #include <algorithm>
+#include <cstring>
+#include <string>
+#ifdef P2VR_PORTAL1
+#include "../../../L4D2VR/portal1/menu_size.h"
+#endif
 
 namespace dxvk {
 
@@ -249,6 +254,11 @@ namespace dxvk {
         // Override viewport size
         uint32_t renderWidth, renderHeight;
         system->GetRecommendedRenderTargetSize(&renderWidth, &renderHeight);
+#ifdef P2VR_PORTAL1
+        p1menu::width = pPresentationParameters->BackBufferWidth;
+        p1menu::height = pPresentationParameters->BackBufferHeight;
+        p1menu::Install();
+#endif
         pPresentationParameters->BackBufferWidth = renderWidth;
         pPresentationParameters->BackBufferHeight = renderHeight;
     }

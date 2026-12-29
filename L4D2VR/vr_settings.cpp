@@ -1125,6 +1125,10 @@ void VR::UploadSettingsLayers()
 // Looks which of Portal 2's menus is up. Once per frame on the game thread, before anything asks MenuWanted.
 void VR::ObserveMenus()
 {
+#ifdef P2VR_PORTAL1
+    m_GameMenu = GameMenu::None;      // the menu recognition reads Portal 2's panels
+    return;
+#endif
     const bool cursor = m_Game->m_VguiSurface->IsCursorVisible();
     m_GameMenu = cursor ? m_Vgui.MenuShown(m_Game->m_EngineClient->IsInGame()) : GameMenu::None;
 

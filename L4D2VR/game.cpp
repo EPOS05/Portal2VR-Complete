@@ -8,6 +8,19 @@
 #include "offsets.h"
 #include "sigscanner.h"
 
+#ifdef P2VR_PORTAL1
+// Startup trace: the address of the eye hook must be the same from the scan to the moment it is hooked.
+static void traceEyeHook(const Game *game, const char *when)
+{
+    char line[256];
+    sprintf_s(line, sizeof(line), "%s: client.dll %p, RenderView %p, offsets %p, game %p, sizes %u %u", when,
+        reinterpret_cast<void *>(game->m_BaseClient), reinterpret_cast<void *>(game->m_Offsets->RenderView.address),
+        static_cast<void *>(game->m_Offsets), static_cast<const void *>(game),
+        static_cast<unsigned>(sizeof(Game)), static_cast<unsigned>(sizeof(VR)));
+    modLog("mod", line);
+}
+#endif
+
 Game::Game()
 {
     while (!(m_BaseClient = (uintptr_t)GetModuleHandle("client.dll")))
@@ -22,6 +35,17 @@ Game::Game()
         Sleep(50);
 
     m_ClientEntityList = (IClientEntityList *)GetInterface("client.dll", "VClientEntityList003");
+#ifdef P2VR_PORTAL1
+    m_EngineTrace = (IEngineTrace *)GetInterface("engine.dll", "EngineTraceClient003");
+    m_EngineTraceServer = (IEngineTrace *)GetInterface("engine.dll", "EngineTraceServer003");
+    m_EngineClient = (IEngineClient *)GetInterface("engine.dll", "VEngineClient014");
+    m_MaterialSystem = (IMaterialSystem *)GetInterface("MaterialSystem.dll", "VMaterialSystem080");
+    m_EngineViewRender = (IViewRender *)GetInterface("engine.dll", "VEngineRenderView014");
+    m_ModelInfo = (IModelInfo *)GetInterface("engine.dll", "VModelInfoClient006");
+    m_ModelRender = (IModelRender *)GetInterface("engine.dll", "VEngineModel016");
+    m_VguiInput = (IInput *)GetInterface("vgui2.dll", "VGUI_InputInternal001");
+    m_VguiSurface = (ISurface *)GetInterface("vguimatsurface.dll", "VGUI_Surface030");
+#else
     m_EngineTrace = (IEngineTrace *)GetInterface("engine.dll", "EngineTraceClient004");
     m_EngineTraceServer = (IEngineTrace *)GetInterface("engine.dll", "EngineTraceServer004");
     m_EngineClient = (IEngineClient *)GetInterface("engine.dll", "VEngineClient015");
@@ -32,18 +56,36 @@ Game::Game()
     m_ModelRender = (IModelRender *)GetInterface("engine.dll", "VEngineModel016");
     m_VguiInput = (IInput *)GetInterface("vgui2.dll", "VGUI_InputInternal001");
     m_VguiSurface = (ISurface *)GetInterface("vguimatsurface.dll", "VGUI_Surface031");
+#endif
+
+#ifdef P2VR_PORTAL1
+    // VR starts inside this constructor and already needs the pointer (dllmain only sets it once we return).
+    g_Game = this;
+#endif
 
     m_Offsets = new Offsets();
     if (Offset::anyMissing)
     {
         // A game update moved something the mod needs. Leave the game untouched: it plays flat instead of crashing.
+#ifdef P2VR_PORTAL1
+        errorMsg("This Portal version is not supported yet, so VR is off.\nSee pvr_mod.log in the Portal folder.");
+#else
         errorMsg("This Portal 2 version is not supported yet, so VR is off.\nSee pvr_mod.log in the Portal 2 folder.");
+#endif
         return;
     }
 
+#ifndef P2VR_PORTAL1
     m_ClientMode = **(IClientMode***)(m_Offsets->g_pClientMode.address);
+#endif
 
+#ifdef P2VR_PORTAL1
+    traceEyeHook(this, "scanned");
+#endif
     m_VR = new VR(this);
+#ifdef P2VR_PORTAL1
+    traceEyeHook(this, "VR started");
+#endif
     m_Hooks = new Hooks(this);
 
     m_Initialized = true;

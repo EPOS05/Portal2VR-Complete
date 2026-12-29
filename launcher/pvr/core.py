@@ -25,10 +25,12 @@ from pathlib import Path
 from typing import Callable, Deque, Dict, Optional, Tuple
 
 from . import __version__, paths, procs, selfupdate, steam
+from .components import mod_label, read_mod_version
 from .fsutil import HashCache
 from .installer import MANIFEST, InstallError, Installer, ModState, ModStatus
 from .settings import DEFAULT_LAUNCH_OPTIONS, Settings
-from .updater import (LAUNCHER_TAG_PREFIX, ReleaseInfo, UpdateError, download_and_stage, fetch_bundle, read_version)
+from .updater import (LAUNCHER_TAG_PREFIX, ReleaseInfo, UpdateError, download_and_stage, fetch_bundle, read_version,
+                      version_key)
 
 log = logging.getLogger("pvr.core")
 
@@ -38,16 +40,6 @@ class LogLine:
     ts: float
     level: str       # info | ok | warn | error
     text: str
-
-
-def version_key(tag: Optional[str]) -> tuple:
-    """Loose ordering for tags like v0.2.0-preview.1 (a final release outranks its previews)."""
-    if not tag:
-        return ((), 0, ())
-    base, _, pre = tag.lstrip("vV").partition("-")
-    nums = tuple(int(n) for n in re.findall(r"\d+", base))
-    pre_nums = tuple(int(n) for n in re.findall(r"\d+", pre))
-    return (nums, 0 if pre else 1, pre_nums)
 
 
 def setup_file_logging(name: str = "launcher.log") -> None:
@@ -273,7 +265,7 @@ class LauncherCore:
         if was_off:                       # updating must not quietly turn VR back on for someone playing normally
             inst.set_enabled(False)
         self.invalidate_status()
-        self.log(f"Mod {self.source_version() or ''} installed.".replace("  ", " "), "ok")
+        self.log(f"Mod {mod_label(self.source_version(), read_mod_version(self.source_dir()))} installed.".replace("  ", " "), "ok")
 
     def switch_now(self, enabled: bool) -> None:
         """VR mod on (Portal 2 starts in VR) or off (Portal 2 starts like the untouched game)."""
@@ -313,7 +305,8 @@ class LauncherCore:
             self.log(f"Update check failed: {exc}", "warn")
             return None
         if self.update_available():
-            self.log(f"Mod update available: {self.latest_release.tag} (you have {self.source_version() or 'unknown'}).", "ok")
+            self.log(f"Mod update available in release {self.latest_release.tag.lstrip('vV')} "
+                     f"(your mod: {mod_label(self.source_version(), read_mod_version(self.source_dir())) or 'unknown'}).", "ok")
         if self.launcher_update_available():
             self.log(f"Launcher update available: {self.latest_launcher.tag} (you have {__version__}).", "ok")
         if not (self.update_available() or self.launcher_update_available()):
@@ -357,7 +350,7 @@ class LauncherCore:
         if launcher and not replace:
             self.manual_update_page = newest_launcher.page
             self.log("This launcher can't replace itself here: download the new one from the release page.", "warn")
-        if not (mod or replace):
+        if not (mod or replace or paths.missing_mod_folders()):
             return
         installed = mod and self.mod_in_game()
         if installed:
@@ -366,8 +359,10 @@ class LauncherCore:
         self.log("Downloading update...")
         download_and_stage(rel, paths.data_dir(), self._progress, self.cancel_event, mod=mod, launcher_to=new_dir)
         self.invalidate_status()
+        if paths.missing_mod_folders():
+            self.log(f"This release has no files for: {', '.join(paths.missing_mod_folders())}", "warn")
         if mod:
-            self.log(f"Mod files {rel.tag} downloaded.", "ok")
+            self.log(f"Mod files from release {rel.tag.lstrip('vV')} downloaded.", "ok")
         if installed:
             self.install_now()
         if replace:
@@ -393,8 +388,10 @@ class LauncherCore:
 
     def update_action(self) -> Optional[Tuple[str, str]]:
         """(id, label) of the one update button, for the mod, the launcher or both."""
-        if self.busy or not (self.update_available() or self.launcher_update_available()):
+        if self.busy:
             return None
+        if not (self.update_available() or self.launcher_update_available()):
+            return ("get_files", "Download game files") if paths.missing_mod_folders() else None
         if self.status().state == ModState.NO_SOURCE and not self.launcher_update_available():
             return None                                   # install_action already offers the download
         return ("update_files", "Update")
@@ -404,7 +401,7 @@ class LauncherCore:
             return self.detect_game()
         if action_id in ("install", "repair"):
             return self.install()
-        if action_id in ("download", "update_files"):
+        if action_id in ("download", "update_files", "get_files"):
             return self.update_mod()
         return False
 

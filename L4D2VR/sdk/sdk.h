@@ -149,6 +149,9 @@ public:
 	virtual bool IsThirdPersonCamera() = 0;
 };
 
+#ifdef P2VR_PORTAL1
+// declared below, with the other Portal 1 interfaces
+#else
 class IEngineClient
 {
 public:
@@ -262,6 +265,7 @@ public:
 	virtual void* sub_1005CBB0_2() = 0;
 	virtual void *ClientCmd_Unrestricted(const char *szCmdString) = 0;
 };
+#endif
 
 class IModelInfo
 {
@@ -322,6 +326,28 @@ enum MotionBlurMode_t
 
 class VMatrix;
 
+#ifdef P2VR_PORTAL1
+// Portal 1's layout. The spare room at the end keeps a copy whole if the game's struct is longer than this.
+class CViewSetup
+{
+public:
+	int32_t x, m_nUnscaledX, y, m_nUnscaledY;
+	int32_t width, m_nUnscaledWidth, height, m_eStereoEye, m_nUnscaledHeight;
+	bool m_bOrtho;
+	float m_OrthoLeft, m_OrthoTop, m_OrthoRight, m_OrthoBottom;
+	float fov, fovViewmodel;
+	Vector origin;
+	Vector angles;
+	float zNear, zFar, zNearViewmodel, zFarViewmodel;
+	bool m_bRenderToSubrectOfLargerScreen;
+	float m_flAspectRatio;
+	char m_Rest[0x98];
+};
+static_assert(offsetof(CViewSetup, fov) == 0x38);
+static_assert(offsetof(CViewSetup, origin) == 0x40);
+static_assert(offsetof(CViewSetup, angles) == 0x4C);
+static_assert(offsetof(CViewSetup, m_flAspectRatio) == 0x6C);
+#else
 class CViewSetup
 {
 public:
@@ -361,6 +387,7 @@ public:
 	int32_t m_EdgeBlur; //0x0100
 }; //Size: 0x0104
 static_assert(sizeof(CViewSetup) == 0x0104);
+#endif
 
 class IBaseClientDLL
 {
@@ -708,7 +735,7 @@ public:
 
 	void SafeRelease() { if (BaseClass::m_pObject) BaseClass::m_pObject->Release(); BaseClass::m_pObject = 0; }
 	void AssignAddRef(T *pFrom) { SafeRelease(); if (pFrom) pFrom->AddRef(); BaseClass::m_pObject = pFrom; }
-	void AddRefAssignTo(T *&pTo) { ::SafeRelease(pTo); if (BaseClass::m_pObject) BaseClass::m_pObject->AddRef(); pTo = BaseClass::m_pObject; }
+	void AddRefAssignTo(T *&pTo) { if (pTo) pTo->Release(); if (BaseClass::m_pObject) BaseClass::m_pObject->AddRef(); pTo = BaseClass::m_pObject; }
 };
 
 class IMaterial
@@ -851,6 +878,9 @@ public:
 	virtual int Release() = 0;
 };
 
+#ifdef P2VR_PORTAL1
+// in engine_portal1.h
+#else
 class IMatRenderContext : public IRefCounted
 {
 public:
@@ -1040,7 +1070,9 @@ public:
 	virtual void sub_10028B00_4() = 0;
 	virtual void OverrideAlphaWriteEnable(bool bEnable, bool bAlphaWriteEnable) = 0;
 };
+#endif
 
+#ifndef P2VR_PORTAL1	// unused, and needs methods Portal 1's declaration leaves out
 class CMatRenderContextPtr : public CRefPtr<IMatRenderContext>
 {
 	typedef CRefPtr<IMatRenderContext> BaseClass;
@@ -1063,6 +1095,7 @@ private:
 	void operator=(const CMatRenderContextPtr &from);
 
 };
+#endif
 
 class CMeleeWeaponInfoStore
 {
@@ -1887,6 +1920,9 @@ enum ButtonCode_t
 typedef ButtonCode_t MouseCode;
 typedef ButtonCode_t KeyCode;
 
+#ifdef P2VR_PORTAL1
+#include "../portal1/engine_portal1.h"
+#else
 class IInput
 {
 public:
@@ -1979,7 +2015,11 @@ public:
 	virtual void ResetInputContext(int);
 	virtual void IsChildOfModalPanel(void);
 };
+#endif
 
+#ifdef P2VR_PORTAL1
+// in engine_portal1.h
+#else
 class ISurface
 {
 public:
@@ -2124,6 +2164,7 @@ public:
 	virtual void ResetFontCaches() = 0;
 	virtual bool IsScreenSizeOverrideActive() = 0;
 };
+#endif
 /*
 		typedef Server_WeaponCSBase *(__thiscall *tGetActiveWep)(void *thisptr);
 		static tGetActiveWep oGetActiveWep = (tGetActiveWep)(m_Game->m_Offsets->GetActiveWeapon.address);

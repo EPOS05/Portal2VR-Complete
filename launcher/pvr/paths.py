@@ -52,6 +52,16 @@ def bundled_mod_dir() -> Path:
     return app_dir().parent / "modfiles"
 
 
+# Folders of other games this launcher needs, e.g. ("modfiles_portal1",). modfiles (Portal 2) is handled on its own.
+EXTRA_MOD_FOLDERS: tuple = ()
+
+
+def missing_mod_folders() -> list:
+    """Needed folders that are neither downloaded nor came with the launcher."""
+    places = (data_dir(), bundled_mod_dir().parent)
+    return [n for n in EXTRA_MOD_FOLDERS if not any((p / n / "bin" / "d3d9.dll").is_file() for p in places)]
+
+
 def downloaded_mod_dir() -> Path:
     """Where 'Update mod files' puts them. In a build this is the same folder as above."""
     return data_dir() / "modfiles"

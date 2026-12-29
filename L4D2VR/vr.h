@@ -265,6 +265,7 @@ public:
 	bool m_CreatedVRTextures = false;
 	bool m_DrawCrosshair = false;
 	TextureID m_CreatingTextureID = Texture_None;
+	TextureID m_BindingEyeTexture = Texture_None;	// the eye Portal is about to bind (Portal 1)
 
 	bool m_PressedTurn = false;
 	bool m_PushingThumbstick = false;
@@ -450,6 +451,7 @@ public:
 	QAngle GetRecommendedViewmodelAbsAngle();
 	void UpdateHMDAngles();
 	void UpdateTracking();
+	void TurnHands(float degrees);
 	Vector GetViewAngle();
 	Vector GetViewOrigin(Vector setupOrigin);
 	bool PortalBetween(const Vector &point, VMatrix &matrix, const void *skip = nullptr);
@@ -478,6 +480,15 @@ public:
 	void UpdateAim(void *localPlayer);
 	void UpdateAimDot(bool hasGun);
 	void HideAimDot();
+	// Portal 1's laser (AimMode 2): Portal 2's particle beam, or a SteamVR beam if that does not load
+	vr::VROverlayHandle_t m_AimLaserHandle = vr::k_ulOverlayHandleInvalid;
+	Vector m_MuzzleOffset = { 0, 0, 0 };	// forward, right, up from the gun's origin
+	unsigned long m_GunDrawnTick = 0;		// when the gun was last drawn
+	bool m_LastShotOrange = false;
+	void UpdateAimLaser(void *localPlayer);
+	void MoveAimLaser(void *localPlayer, const Vector &eye);
+	bool m_HasShot = false;
+	void HideAimLaser();
 	void HideVignette();
 	void GetPoseData(vr::TrackedDevicePose_t &poseRaw, TrackedDevicePoseData &poseOut);
 	void ParseConfigFile();

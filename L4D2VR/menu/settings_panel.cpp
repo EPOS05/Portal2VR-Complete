@@ -34,6 +34,13 @@ const Color kBlueLight = rgb(120, 200, 236);
 constexpr float kTitleH = 92.f;                    // the white title tab on top of the panel
 constexpr float kPanelTop = 92.f, kPanelBottom = 692.f;
 constexpr float kTabsY = 106.f, kTabH = 52.f;
+#ifdef P2VR_PORTAL1
+constexpr int kGunRange = 30;       // Portal's gun is still being placed
+constexpr double kGunX = 0;         // the HD portal gun's placement is built into the offset in vr.cpp
+#else
+constexpr int kGunRange = 10;
+constexpr double kGunX = 0;
+#endif
 constexpr float kRowsTop = 176.f, kMainRowsTop = 300.f;   // the main menu starts below the logo
 constexpr float kRowH = 60.f, kRowStride = 64.f;
 constexpr float kButtonsY = 708.f;
@@ -174,10 +181,10 @@ SettingsPanel::SettingsPanel(SettingsHost* host) : host_(host)
             toggle("PhysicalCrouch", "Physical crouch", "Duck in real life to duck in the game.", true),
             number("CrouchDepth", "Crouch depth", "How far you have to duck in real life before you duck in the game.", 0.35, 0.15, 0.8, 0.05, 2, " m"),
         } },
-        { "WEAPON", {
-            number("ViewmodelPosCustomOffsetX", "Gun position X", "Nudge the portal gun in your hand.", 0, -10, 10, 0.1, 1),
-            number("ViewmodelPosCustomOffsetY", "Gun position Y", "Nudge the portal gun in your hand.", 0, -10, 10, 0.1, 1),
-            number("ViewmodelPosCustomOffsetZ", "Gun position Z", "Nudge the portal gun in your hand.", 0, -10, 10, 0.1, 1),
+        { "WEAPON", {
+            number("ViewmodelPosCustomOffsetX", "Gun position X", "Nudge the portal gun in your hand.", kGunX, -kGunRange, kGunRange, 0.1, 1),
+            number("ViewmodelPosCustomOffsetY", "Gun position Y", "Nudge the portal gun in your hand.", 0, -kGunRange, kGunRange, 0.1, 1),
+            number("ViewmodelPosCustomOffsetZ", "Gun position Z", "Nudge the portal gun in your hand.", 0, -kGunRange, kGunRange, 0.1, 1),
             number("ViewmodelAngCustomOffsetX", "Gun angle X", "Rotate the portal gun, in degrees.", 0, -180, 180, 1, 0, "\xB0"),
             number("ViewmodelAngCustomOffsetY", "Gun angle Y", "Rotate the portal gun, in degrees.", 0, -180, 180, 1, 0, "\xB0"),
             number("ViewmodelAngCustomOffsetZ", "Gun angle Z", "Rotate the portal gun, in degrees.", 0, -180, 180, 1, 0, "\xB0"),
