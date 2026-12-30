@@ -478,6 +478,9 @@ class LauncherCore:
     def launch_options_key(self, game: Optional[Game] = None) -> str:
         return "launch_options" if (game or self.game) == PORTAL2 else f"launch_options_{(game or self.game).key}"
 
+    def launch_mode_key(self, game: Optional[Game] = None) -> str:
+        return "launch_mode" if (game or self.game) == PORTAL2 else f"launch_mode_{(game or self.game).key}"
+
     def _start_game(self) -> None:
         game = self.game
         procs_now = self.refresh_procs()
@@ -491,7 +494,7 @@ class LauncherCore:
         if "-insecure" not in options.split():
             self.log("Launch options have no -insecure flag; the VR mod needs it and will close the game without it.", "warn")
         try:
-            if self.settings.launch_mode == "steam":
+            if getattr(self.settings, self.launch_mode_key(game)) == "steam":
                 url = f"steam://run/{game.appid}//{urllib.parse.quote(options)}/"
                 if not procs.open_url(url):
                     raise OSError("could not hand the launch to Steam")

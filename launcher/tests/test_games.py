@@ -105,7 +105,7 @@ def test_starting_through_steam_uses_portals_number(core, monkeypatch):
     urls = []
     monkeypatch.setattr("pvr.procs.open_url", lambda url: urls.append(url) or True)
     do(core, core.install())
-    core.update_setting("launch_mode", "steam")
+    core.update_setting("launch_mode_portal1", "steam")
     do(core, core.play())
     assert urls[0].startswith("steam://run/400//")
 

@@ -199,7 +199,7 @@ def info_icon_ppm(size: int, under: str = "#d9dadb") -> bytes:
 @dataclass
 class MenuRow:
     label: str
-    kind: str = "info"                 # info | toggle | choice | play | entry | message
+    kind: str = "info"                 # info | toggle | choice | play | entry | message | heading
     value: str = ""
     dot: Optional[str] = None          # coloured square before the value (status)
     on: Optional[bool] = None          # toggle: current value, None = not available
@@ -700,6 +700,9 @@ class GameMenu(PictureCanvas):
         right = x1 - pad - px(4)
         hot = self._cmd(key) is not None and self._hot == key
 
+        if r.kind == "heading":                 # a title over a group of rows
+            self.create_text(x0 + pad, cy + px(5), text=r.label, font=self.f_btn, fill=INK, anchor="w", tags=tag)
+            return
         if r.kind == "message":
             size = px(62)
             if self._icon is None:
@@ -823,7 +826,7 @@ class GameMenu(PictureCanvas):
         self._x0, self._x1, self._pad = x0, x1, pad
 
         heights = [self._message_height(r.label, x1 - x0 - 2 * pad - px(86)) if r.kind == "message" else
-                   px(96) if r.kind == "entry" else px(70) if r.kind == "play" else px(50) for r in self.rows]
+                   px(82) if r.kind == "entry" else px(46) if r.kind == "heading" else px(70) if r.kind == "play" else px(50) for r in self.rows]
         gap = px(10)                                        # above the big button
         panel_y1 = panel_y0 + sum(heights) + px(20) + gap * sum(r.kind == "play" for r in self.rows)
 
@@ -853,7 +856,7 @@ class GameMenu(PictureCanvas):
             cy = ry + h // 2
             right = x1 - pad - px(4)
             self._geo[i] = (ry, h)
-            if r.kind not in ("info", "message", "entry"):
+            if r.kind not in ("info", "message", "entry", "heading"):
                 self._hits.append((("row", i), (x0, ry, x1, ry + h)))
             if r.kind not in ("entry", "play"):
                 bx = right
@@ -1251,7 +1254,7 @@ class LauncherWindow:
 
     def _version_text(self) -> str:
         core = self.core
-        text = f"Launcher {__version__}"
+        text = f"v{__version__}"
         if core.launcher_update_available():
             tag = core.latest_launcher.tag
             if tag.startswith(LAUNCHER_TAG_PREFIX):
@@ -1335,7 +1338,7 @@ class AdvancedScreen(tk.Frame):
         s = self.core.settings
         px = win.px
 
-        self.vals: Dict[str, bool] = {"steam": s.launch_mode == "steam", "check": s.check_updates_on_start,
+        self.vals: Dict[str, bool] = {"steam": getattr(s, self.core.launch_mode_key()) == "steam", "check": s.check_updates_on_start,
                                       "keep": s.keep_vr_settings}
         self.menu = win.scene("ADVANCED", parent=self, logo=False, plate=ADVANCED_W)
         self.menu.pack()
@@ -1352,17 +1355,18 @@ class AdvancedScreen(tk.Frame):
         core = self.core
         idle = not core.busy
         rows = [
-            # the chosen game
+            # the chosen game's own
+            MenuRow("Game options", kind="heading"),
             MenuRow(f"{core.game.name} folder", value=str(core.game_dir or "Not found"),
-                    buttons=[("FIND", self.find_game, idle), ("BROWSE", self.browse_game, idle)]),
+                    buttons=[("FIND", self.find_game, idle), ("BROWSE", self.browse_game, idle),
+                             ("OPEN", self.open_game, bool(core.game_dir))]),
             MenuRow(f"{core.game.name} launch options", kind="entry", sub="Keep -insecure, or the game closes.",
                     widget=self.entry),
             self._toggle("steam", f"Start through Steam (not {core.game.exe})"),
+            # the same for both games
+            MenuRow("General options", kind="heading"),
             self._toggle("keep", "Keep my VR settings when removing"),
-            # updates
             self._toggle("check", "Check for updates on start"),
-            MenuRow("Folders", buttons=[("GAME", self.open_game, bool(core.game_dir)),
-                                        ("LOGS", lambda: open_folder(paths.data_dir()), True)]),
             MenuRow("Project", buttons=[(self._check_text(), self.check, not (core.busy or core.checking)),
                                         ("GITHUB", lambda: open_url(GITHUB_URL), True)])]
 
@@ -1407,7 +1411,7 @@ class AdvancedScreen(tk.Frame):
     def _unsaved(self) -> bool:
         s = self.core.settings
         return (self.entry.get() != self.core.launch_options() or
-                self.vals != {"steam": s.launch_mode == "steam", "check": s.check_updates_on_start,
+                self.vals != {"steam": getattr(s, self.core.launch_mode_key()) == "steam", "check": s.check_updates_on_start,
                               "keep": s.keep_vr_settings})
 
     def find_game(self) -> None:
@@ -1433,7 +1437,7 @@ class AdvancedScreen(tk.Frame):
     def save(self) -> None:
         c = self.core
         c.update_setting(c.launch_options_key(), " ".join(self.entry.get().split()) or DEFAULT_LAUNCH_OPTIONS)
-        c.update_setting("launch_mode", "steam" if self.vals["steam"] else "exe")
+        c.update_setting(c.launch_mode_key(), "steam" if self.vals["steam"] else "exe")
         c.update_setting("check_updates_on_start", bool(self.vals["check"]))
         c.update_setting("keep_vr_settings", bool(self.vals["keep"]))
         self.win.back()

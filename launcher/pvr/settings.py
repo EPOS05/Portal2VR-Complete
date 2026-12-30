@@ -34,6 +34,7 @@ class Settings:
     launch_mode: str = "exe"            # "exe": start portal2.exe directly, "steam": via steam:// URL
     check_updates_on_start: bool = True
     keep_vr_settings: bool = True       # uninstall keeps config.txt so a reinstall restores it
+    launch_mode_portal1: str = "exe"    # launch_mode above is Portal 2's
 
     # ---- persistence -------------------------------------------------------
     _lock = threading.RLock()
@@ -72,8 +73,11 @@ class Settings:
             if isinstance(default, str) and not isinstance(value, str):
                 continue
             setattr(s, key, value)
-        if s.launch_mode not in LAUNCH_MODES:
-            s.launch_mode = "exe"
+        if "launch_mode_portal1" not in clean:      # it was one setting for both games: keep the choice
+            s.launch_mode_portal1 = s.launch_mode
+        for name in ("launch_mode", "launch_mode_portal1"):
+            if getattr(s, name) not in LAUNCH_MODES:
+                setattr(s, name, "exe")
         for name in ("launch_options", "launch_options_portal1"):
             if not getattr(s, name).strip():
                 setattr(s, name, DEFAULT_LAUNCH_OPTIONS)
