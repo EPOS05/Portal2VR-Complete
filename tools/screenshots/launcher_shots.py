@@ -71,6 +71,10 @@ def render(repo: Path, out: Path, scale: float) -> list:
         def launch_options(self):
             return self.settings.launch_options
 
+        def launch_mode_key(self, game=None):
+            game = game or self.game
+            return "launch_mode" if game == PORTAL2 else f"launch_mode_{game.key}"
+
         def path_of(self, game):
             return str(self.game_dir or "")
 
