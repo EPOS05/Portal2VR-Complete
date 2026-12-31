@@ -83,7 +83,7 @@ def test_install_play_switch_remove(core, game_dir, portal_dir, portal_source):
     assert core.status(force=True).state == ModState.NOT_INSTALLED
     do(core, core.install())
     st = core.status(force=True)
-    assert st.state == ModState.INSTALLED and st.mod_version == "0.1.0"
+    assert st.state == ModState.INSTALLED and st.mod_version == checksums.read_info(portal_source)["version"]
     assert (portal_dir / "bin" / "d3d9.dll").is_file()
     assert not (portal_dir / "info.json").exists()
     assert not (game_dir / "bin" / "d3d9.dll").exists()            # Portal 2 untouched
