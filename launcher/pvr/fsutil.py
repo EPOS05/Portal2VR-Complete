@@ -72,7 +72,3 @@ class HashCache:
         digest = h.hexdigest()
         self._cache[p] = (st.st_size, st.st_mtime_ns, digest)
         return digest
-
-
-def sha256_file(path: PathLike) -> str:
-    return HashCache().sha256(path)

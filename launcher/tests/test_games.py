@@ -7,10 +7,12 @@ from pathlib import Path
 
 import pytest
 
+from conftest import add_lists
+from pvr import checksums
 from pvr import paths, steam
 from pvr.core import LauncherCore
 from pvr.games import PORTAL1, PORTAL2
-from pvr.installer import CONFIG_REL, ModState, list_mod_files
+from pvr.installer import CONFIG_REL, ModState
 from pvr.settings import Settings
 from pvr.updater import ReleaseInfo
 
@@ -83,7 +85,7 @@ def test_install_play_switch_remove(core, game_dir, portal_dir, portal_source):
     st = core.status(force=True)
     assert st.state == ModState.INSTALLED and st.mod_version == "0.1.0"
     assert (portal_dir / "bin" / "d3d9.dll").is_file()
-    assert not (portal_dir / "mod_version.json").exists()
+    assert not (portal_dir / "info.json").exists()
     assert not (game_dir / "bin" / "d3d9.dll").exists()            # Portal 2 untouched
 
     do(core, core.switch(False))
@@ -142,9 +144,10 @@ def test_an_update_reaches_every_game_the_mod_is_in(core, mod_source, portal_sou
     for key in ("portal2", "portal1"):
         core.select_game(key)
         do(core, core.install())
-    core.latest_release = ReleaseInfo("v99.0.0", "", False, "", "", "", 0, None, "")
+    core.latest_release = ReleaseInfo("v99.0.0", "", False, "", "", "u", 0, None, "")
 
     def fake_download(release, dest, *a, **k):
+        k["before_swap"]({"modfiles": True, "modfiles_portal1": True})
         for folder in (mod_source, portal_source):
             (folder / "bin" / "d3d9.dll").write_bytes(b"new build " + folder.name.encode())
     monkeypatch.setattr("pvr.core.download_and_stage", fake_download)
@@ -159,3 +162,130 @@ def test_missing_portal_files_are_offered_once(core, portal_source):
     assert core.status(force=True).state == ModState.NO_SOURCE
     assert core.install_action() is None
     assert core.update_action()[0] == "get_files"
+
+
+@pytest.mark.parametrize("key", ["portal2", "portal1"])
+@pytest.mark.parametrize("in_game", [True, False])
+def test_missing_files_look_the_same_for_both_games(core, mod_source, portal_source, key, in_game):
+    core.select_game(key)
+    if in_game:
+        do(core, core.install())
+    shutil.rmtree(mod_source if key == "portal2" else portal_source)
+    core.invalidate_status()
+    assert core.status(force=True).state == ModState.NO_SOURCE
+    assert core.install_action() is None
+    assert core.update_action() == ("get_files", "Download mod files")
+    core.select_game("portal1" if key == "portal2" else "portal2")
+    assert core.update_action() is None              # only on the tab of the game that misses them
+
+
+def test_only_the_mod_with_a_new_number_is_reinstalled(core, mod_source, portal_source, game_dir, portal_dir,
+                                                      monkeypatch):
+    import io
+    import json
+    import zipfile
+    from pvr import updater
+
+    for source in (mod_source, portal_source):
+        checksums.write(source)             # released copies have a list
+    for key in ("portal2", "portal1"):
+        core.select_game(key)
+        do(core, core.install())
+    before = (portal_dir / "bin" / "d3d9.dll").read_bytes()
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:                     # both DLLs rebuilt, only Portal 2's number raised
+        z.writestr("portal_vr_complete.exe", b"exe")
+        for name, source, number in (("modfiles", mod_source, "9.9.9"), ("modfiles_portal1", portal_source, None)):
+            number = number or checksums.read_info(source)["version"]
+            for f in source.rglob("*"):
+                if f.is_file() and f.name not in checksums.INFO_FILES:
+                    data = b"rebuilt" if f.name == "d3d9.dll" else f.read_bytes()
+                    z.writestr(f"data/{name}/{f.relative_to(source).as_posix()}", data)
+            z.writestr(f"data/{name}/info.json", json.dumps({"tag": "v99.0.0", "version": number}))
+    add_lists(buf, "data/modfiles/", "data/modfiles_portal1/")
+
+    def opener(url, timeout, _opener=None):
+        resp = io.BytesIO(buf.getvalue())
+        resp.headers = {}
+        return resp
+
+    monkeypatch.setattr(updater, "_open", opener)
+    checked = []
+    monkeypatch.setattr(core, "_refuse_if_game_running", lambda g=None: checked.append(g.key))
+    core.latest_release = ReleaseInfo("v99.0.0", "", False, "", "a.zip", "u", 0, None, "")
+    core.latest_launcher = None
+    do(core, core.update_mod())
+    assert (game_dir / "bin" / "d3d9.dll").read_bytes() == b"rebuilt"
+    assert (portal_dir / "bin" / "d3d9.dll").read_bytes() == before
+    assert set(checked) == {"portal2"}                       # Portal may stay open
+    assert not core.update_available()
+    core.select_game("portal1")
+    assert core.status(force=True).state == ModState.INSTALLED
+
+
+def test_an_open_game_stops_the_update_before_the_download(core, monkeypatch):
+    from pvr import updater
+
+    core.select_game("portal2")
+    do(core, core.install())
+    fake_procs(monkeypatch, portal2=True)
+    asked = []
+    monkeypatch.setattr(updater, "_open", lambda *a, **k: asked.append(a))
+    core.latest_release = ReleaseInfo("v99.0.0", "", False, "", "a.zip", "u", 0, None, "", {"portal2": "9.9.9"})
+    core.latest_launcher = None
+    do(core, core.update_mod())
+    assert not asked
+    assert "close it first" in core.last_message().text
+
+
+@pytest.mark.parametrize("included", [["modfiles"], ["modfiles_portal1"], []])
+@pytest.mark.parametrize("launcher", [False, True])
+def test_a_release_without_a_game_is_not_offered_again(core, mod_source, portal_source, monkeypatch, included,
+                                                       launcher):
+    import io
+    import zipfile
+    from pvr import selfupdate, updater
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("portal_vr_complete.exe", b"exe")
+        for name in included:
+            z.writestr(f"data/{name}/bin/d3d9.dll", b"new")
+    add_lists(buf, "data/modfiles/", "data/modfiles_portal1/")
+
+    def opener(url, timeout, _opener=None):
+        resp = io.BytesIO(buf.getvalue())
+        resp.headers = {}
+        return resp
+
+    monkeypatch.setattr(updater, "_open", opener)
+    monkeypatch.setattr(selfupdate, "supported", lambda: True)
+    monkeypatch.setattr(selfupdate, "start", lambda new: None)
+    old_tags = {f: updater.read_version(f) for f in (mod_source, portal_source)}
+    core.latest_release = ReleaseInfo("v99.0.0", "", False, "", "a.zip", "u", 0, None, "")
+    core.latest_launcher = (ReleaseInfo("launcher-v99.0.0", "", False, "", "a.zip", "u", 0, None, "")
+                            if launcher else None)
+    do(core, core.update_mod())
+    assert not core.manual_update_page
+    assert not core.update_available()
+    for name, source in (("modfiles", mod_source), ("modfiles_portal1", portal_source)):
+        if name not in included:                             # untouched, apart from the note
+            assert updater.read_version(source) == old_tags[source]
+            assert updater.read_checked(source) == "v99.0.0"
+    core.latest_release = ReleaseInfo("v99.1.0", "", False, "", "a.zip", "u", 0, None, "")
+    assert core.update_available()                           # a later release is offered again
+
+
+@pytest.mark.parametrize("newer_launcher", [False, True])
+def test_no_mod_files_at_all_says_download_on_both_tabs(core, mod_source, portal_source, newer_launcher):
+    from pvr.updater import ReleaseInfo
+    mk = lambda tag: ReleaseInfo(tag, tag, False, "", "m.zip", "u", 1, None, "")
+    shutil.rmtree(mod_source)
+    shutil.rmtree(portal_source)
+    core.latest_release = mk("v99.0.0")
+    core.latest_launcher = mk("launcher-v99.0.0") if newer_launcher else None
+    core.invalidate_status()
+    assert not core.update_available()                       # no mod files, so nothing to update
+    for key in ("portal2", "portal1"):
+        core.select_game(key)
+        assert core.update_action() == ("get_files", "Download mod files")

@@ -3,7 +3,10 @@
 """Portal VR Complete - core package."""
 
 APP_NAME = "Portal VR Complete"
-__version__ = "6.0.0"
+__version__ = "6.1.0"
+# A code made from the launcher's own files, written by tools/build_release.py (commit it with the release). A release
+# that carries the same code has the same launcher, so it isn't reinstalled. Empty: always reinstall.
+__build__ = "3f11b098"
 
 # The mod and the launcher live in one repository. Change this single line if the repository is ever renamed or moved;
 # the release API URL and the "project on GitHub" link are derived from it.

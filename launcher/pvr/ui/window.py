@@ -21,10 +21,10 @@ from pathlib import Path
 from tkinter import filedialog, font as tkfont, messagebox
 from typing import Callable, Dict, List, Optional, Tuple
 
-from .. import GITHUB_URL, __version__, paths
+from .. import GITHUB_URL, paths
 from ..core import LauncherCore
 from ..games import GAMES, PORTAL1, PORTAL2
-from ..components import mod_label, read_mod_version
+from ..components import read_mod_version
 from ..installer import ModState
 from ..procs import open_folder, open_url
 from ..settings import DEFAULT_LAUNCH_OPTIONS, Settings
@@ -1204,7 +1204,7 @@ class LauncherWindow:
         can_touch = game_ok and not busy and not running
 
         if not busy:                  # while a task runs keep what was there (greyed), so nothing jumps around
-            self._mod_acts = [x for x in (core.install_action(), core.update_action()) if x]
+            self._mod_acts = [x for x in (core.install_action(), core.update_action(), core.replace_action()) if x]
             self._removable = core.mod_in_game()
 
         rows: List[MenuRow] = []
@@ -1220,15 +1220,16 @@ class LauncherWindow:
             rows.append(MenuRow("VR mod", value=mod_text, dot=mod_color))
 
         # installed: that one. Otherwise the one that comes with the launcher, also while the game isn't found
-        version = st.mod_version or mod_label(core.source_version(), read_mod_version(core.source_dir()))
+        version = st.mod_version or read_mod_version(core.source_dir())
         newer = "  -  update available" if installed and core.update_available() else ""
-        rows.append(MenuRow("Mod version", value=(version or "-") + newer))
+        none = "Unknown" if core.unrecognised() else "-"
+        rows.append(MenuRow("Mod version", value=(version or none) + newer))
 
         # one big button for the next thing to do: get the mod in place, or play
-        setup = next((a for a in self._mod_acts if a[0] in ("install", "repair", "download")), None)
+        setup = next((a for a in self._mod_acts if a[0] in ("install", "repair")), None)
         if setup:
             action = setup[0]
-            text = {"install": "INSTALL VR MOD", "repair": "REPAIR VR MOD", "download": "DOWNLOAD VR MOD"}[action]
+            text = {"install": "INSTALL VR MOD", "repair": "REPAIR VR MOD"}[action]
             rows.append(MenuRow(text, kind="play", enabled=not running and not busy,
                                 click=lambda a=action: core.perform(a)))
         else:
@@ -1236,8 +1237,10 @@ class LauncherWindow:
 
         buttons = [[]]
         for action_id, _ in self._mod_acts:
-            if action_id in ("update_files", "get_files"):
-                text = "UPDATE" if action_id == "update_files" else "DOWNLOAD GAME FILES"
+            texts = {"update_files": "UPDATE", "get_files": "DOWNLOAD MOD FILES", "repair_files": "DOWNLOAD & REPAIR",
+                     "replace_files": "DOWNLOAD & REPAIR"}
+            if action_id in texts:
+                text = texts[action_id]
                 buttons[0].append(MenuButton(text, lambda a=action_id: core.perform(a),
                                              not running and not busy, primary=True))
         buttons[0].append(MenuButton("ADVANCED", self.open_advanced))
@@ -1254,7 +1257,7 @@ class LauncherWindow:
 
     def _version_text(self) -> str:
         core = self.core
-        text = f"v{__version__}"
+        text = f"v{core.shown_version()}"
         if core.launcher_update_available():
             tag = core.latest_launcher.tag
             if tag.startswith(LAUNCHER_TAG_PREFIX):
@@ -1269,7 +1272,8 @@ class LauncherWindow:
         if st.state == ModState.NOT_INSTALLED:
             return AMBER, "Not installed"
         if st.state == ModState.NO_SOURCE:
-            return RED, "Not downloaded yet"
+            damaged = any(a[0] == "repair_files" for a in self._mod_acts)
+            return RED, "Files damaged" if damaged else "Not downloaded yet"
         return GREY, "-"
 
     def _set_hint(self, st, game_ok: bool, running: bool, busy: bool) -> None:

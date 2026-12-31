@@ -22,7 +22,7 @@ def test_fresh_install_and_status(mod_source, game_dir, tmp_path):
     for rel in list_mod_files(mod_source):
         assert (game_dir / rel).is_file()
     assert not list(game_dir.rglob("*.pvr_tmp"))
-    assert "version.json" not in list_mod_files(mod_source)
+    assert "info.json" not in list_mod_files(mod_source)
 
 
 def test_reinstall_keeps_user_config_and_adds_new_keys(mod_source, game_dir, tmp_path):
@@ -248,3 +248,27 @@ def test_damaged_manifest_changes_nothing(mod_source, game_dir, tmp_path):
         with pytest.raises(InstallError):
             action()
     assert dll.read_bytes() == mod
+
+
+def test_switched_off_stays_known_when_a_release_adds_a_file(mod_source, game_dir, tmp_path):
+    inst = make(mod_source, game_dir, tmp_path)
+    assert not inst.switched_off()
+    inst.install()
+    assert not inst.switched_off()
+    inst.set_enabled(False)
+    assert inst.switched_off()
+    (mod_source / "bin" / "added_later.dll").write_bytes(b"new in this release")
+    assert inst.status().state == ModState.NEEDS_UPDATE and inst.switched_off()
+    cache = game_dir / "portal2_dlc3/maps/soundcache/_master.cache"
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    cache.write_bytes(b"rewritten by the game while the mod was off")
+    assert inst.switched_off()
+
+
+def test_half_switched_is_not_switched_off(mod_source, game_dir, tmp_path):
+    inst = make(mod_source, game_dir, tmp_path)
+    inst.install()
+    inst.set_enabled(False)
+    dll = game_dir / "bin" / "d3d9.dll"
+    inst._off_path("bin/d3d9.dll").replace(dll)
+    assert not inst.switched_off()

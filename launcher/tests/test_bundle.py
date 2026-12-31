@@ -3,6 +3,7 @@ import io
 import json
 import zipfile
 
+from conftest import add_lists
 from pvr.updater import download_and_stage, fetch_bundle, read_version
 
 
@@ -11,6 +12,8 @@ def test_bundle_versions_and_partial_apply(tmp_path):
     with zipfile.ZipFile(buf, "w") as z:
         z.writestr("app/portal_vr_complete.exe", b"exe")
         z.writestr("app/data/modfiles/bin/d3d9.dll", b"dll")
+        z.writestr("app/data/modfiles_portal1/bin/d3d9.dll", b"dll")
+    add_lists(buf, "app/data/modfiles/", "app/data/modfiles_portal1/")
     assets = [{"name": "PortalVRComplete.zip", "browser_download_url": "http://x/zip"}]
     pages = {"http://x/api": json.dumps([{"tag_name": "v0.3.0", "assets": assets},       # an old-style release is skipped
                                            {"tag_name": "launcher-v9.0.0-mod-v1.0.0", "assets": assets}]).encode(),

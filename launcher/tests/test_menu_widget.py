@@ -127,7 +127,7 @@ def test_advanced_reset_options_restores_every_option(root):
                           back=lambda: None,
                           core=SimpleNamespace(settings=s, game_dir=None, game=PORTAL2,
                                                launch_options=lambda: s.launch_options,
-                                               launch_options_key=lambda: "launch_options", update_setting=lambda *a: None, busy=False,
+                                               launch_options_key=lambda: "launch_options", launch_mode_key=lambda: "launch_mode", update_setting=lambda *a: None, busy=False,
                                                latest_release=None, latest_launcher=None,
                                                update_available=lambda: False, launcher_update_available=lambda: False, checking=False,
                                                procs={}, mod_in_game=lambda: False))

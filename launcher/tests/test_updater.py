@@ -9,17 +9,24 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
-from pvr.updater import ReleaseInfo, UpdateError, download_and_stage, fetch_bundle, read_version
+from conftest import add_lists
+from pvr import checksums
+from pvr.updater import ReleaseInfo, UnexpectedLayout, UpdateError, download_and_stage, fetch_bundle, read_version
 
 
 def build_zip(wrapper="", extra=None, with_marker=True):
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as z:
         if with_marker:
-            z.writestr(f"{wrapper}bin/d3d9.dll", b"new-dll")
-        z.writestr(f"{wrapper}VR/config.txt", "TurnSpeed=0.15\n")
+            z.writestr(f"{wrapper}portal_vr_complete.exe", b"exe")
+            z.writestr(f"{wrapper}data/modfiles/bin/d3d9.dll", b"new-dll")
+        z.writestr(f"{wrapper}data/modfiles/VR/config.txt", "TurnSpeed=0.15\n")
+        if with_marker:
+            z.writestr(f"{wrapper}data/modfiles_portal1/bin/d3d9.dll", b"portal-dll")
         for name, data in (extra or {}).items():
             z.writestr(name, data)
+    if with_marker:
+        add_lists(buf, f"{wrapper}data/modfiles/", f"{wrapper}data/modfiles_portal1/")
     return buf.getvalue()
 
 
@@ -113,7 +120,7 @@ def test_zip_slip_is_blocked(server, tmp_path):
 
 
 def test_archive_without_mod_is_rejected_and_old_files_survive(server, tmp_path):
-    z = build_zip(with_marker=False)
+    z = build_zip(with_marker=False, extra={})     # no launcher either, so not a release of ours
     rel = release(server, z, digest=False)
     dest = tmp_path / "dest"
     (dest / "modfiles").mkdir(parents=True)
@@ -121,6 +128,16 @@ def test_archive_without_mod_is_rejected_and_old_files_survive(server, tmp_path)
     with pytest.raises(UpdateError, match="does not look like"):
         download_and_stage(rel, dest)
     assert (dest / "modfiles" / "keep.txt").exists()
+
+
+def test_a_plain_mod_zip_is_not_accepted(server, tmp_path):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("bin/d3d9.dll", b"new-dll")
+    add_lists(buf, "")
+    with pytest.raises(UnexpectedLayout):
+        download_and_stage(release(server, buf.getvalue()), tmp_path / "dest")
+    assert not (tmp_path / "dest" / "modfiles").exists()
 
 
 def listing(server, *tags):
@@ -148,3 +165,77 @@ def test_highest_version_wins_over_list_order(server):
 def test_other_tags_are_ignored(server):
     with pytest.raises(UpdateError, match="No downloadable release"):
         listing(server, "nightly", "v9", "v9.0.0-test")
+
+
+@pytest.mark.parametrize("assets", [[], [{"name": "renamed.zip"}]])
+@pytest.mark.parametrize("older", [True, False])
+def test_newest_release_without_the_zip_points_to_its_page(server, assets, older):
+    zipped = {"name": "PortalVRComplete.zip", "browser_download_url": "https://example/z", "size": 1}
+    releases = [{"tag_name": "v9.1.0", "assets": assets, "html_url": "https://example/page"}]
+    if older:
+        releases.append({"tag_name": "v9.0.0", "assets": [zipped]})
+    server.routes["/api"] = (200, json.dumps(releases).encode(), {})
+    mod, launcher = fetch_bundle(api_url=server.url + "/api")
+    assert (mod.tag, mod.url, mod.page) == ("v9.1.0", "", "https://example/page")
+    assert (launcher.tag, launcher.url) == ("launcher-v9.1.0", "")
+
+
+def mod_zip(folders):
+    """folders: {name: (mod number, dll bytes)}, laid out as in a release."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("portal_vr_complete.exe", b"exe")
+        for name, (number, dll) in folders.items():
+            z.writestr(f"data/{name}/bin/d3d9.dll", dll)
+            z.writestr(f"data/{name}/info.json", json.dumps({"tag": "x", "version": number}))
+    add_lists(buf, *(f"data/{name}/" for name in folders))
+    return buf.getvalue()
+
+
+def have(dest, name, number, dll=b"old"):
+    (dest / name / "bin").mkdir(parents=True)
+    (dest / name / "bin" / "d3d9.dll").write_bytes(dll)
+    (dest / name / "info.json").write_text(json.dumps({"tag": "v0.1.0", "version": number}))
+    checksums.write(dest / name)                    # a released copy has its list
+
+
+@pytest.mark.parametrize("number, dll", [("1.0.0", b"old"), ("1.0.1", b"new")])
+def test_files_are_only_replaced_when_the_mod_number_changes(server, tmp_path, number, dll):
+    have(tmp_path, "modfiles", "1.0.0")
+    seen = []
+    out = download_and_stage(release(server, mod_zip({"modfiles": (number, b"new")})), tmp_path,
+                             before_swap=seen.append)
+    assert (out / "bin" / "d3d9.dll").read_bytes() == dll
+    assert read_version(out) == "v0.3.0"
+    assert seen == [{"modfiles": number != "1.0.0"}]
+
+
+@pytest.mark.parametrize("present, missing", [("modfiles", "modfiles_portal1"), ("modfiles_portal1", "modfiles")])
+def test_a_missing_game_keeps_its_files(server, tmp_path, present, missing):
+    have(tmp_path, "modfiles", "1.0.0")
+    have(tmp_path, "modfiles_portal1", "1.0.0")
+    download_and_stage(release(server, mod_zip({present: ("2.0.0", b"new")})), tmp_path)
+    assert (tmp_path / present / "bin" / "d3d9.dll").read_bytes() == b"new"
+    assert (tmp_path / missing / "bin" / "d3d9.dll").read_bytes() == b"old"
+    assert read_version(tmp_path / missing) == "v0.1.0"
+
+
+def test_no_mod_files_still_updates_the_launcher(server, tmp_path):
+    have(tmp_path, "modfiles", "1.0.0")
+    download_and_stage(release(server, mod_zip({})), tmp_path, launcher_to=tmp_path / "app")
+    assert (tmp_path / "app" / "portal_vr_complete.exe").is_file()
+    assert (tmp_path / "modfiles" / "bin" / "d3d9.dll").read_bytes() == b"old"
+
+
+@pytest.mark.parametrize("listed", [True, False])
+def test_the_list_alone_makes_a_downloaded_folder_a_mod(server, tmp_path, listed):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("portal_vr_complete.exe", b"exe")
+        z.writestr("data/modfiles/bin/other.dll" if listed else "data/modfiles/bin/d3d9.dll", b"new")
+    if listed:
+        add_lists(buf, "data/modfiles/")
+    have(tmp_path, "modfiles", "1.0.0")
+    out = download_and_stage(release(server, buf.getvalue()), tmp_path)
+    assert (out / "bin" / "other.dll").is_file() == listed
+    assert (out / "bin" / "d3d9.dll").is_file() != listed       # without a list the old copy stays

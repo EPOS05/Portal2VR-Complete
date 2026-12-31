@@ -1,8 +1,11 @@
 # Portal VR Complete. Copyright (C) 2026 EPOS05
 # SPDX-License-Identifier: GPL-3.0-only
+import hashlib
+import json
 import os
 import shutil
 import sys
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -49,3 +52,14 @@ def game_dir(tmp_path) -> Path:
     os.chmod(g / "portal2.exe", 0o755)
     (g / "bin" / "engine.dll").write_text("vanilla")
     return g
+
+
+def add_lists(buf, *prefixes):
+    """Give each mod folder in a test zip the checksums.json a built release has."""
+    with zipfile.ZipFile(buf, "a") as z:
+        for prefix in prefixes:
+            files = {n[len(prefix):]: hashlib.sha256(z.read(n)).hexdigest() for n in z.namelist()
+                     if n.startswith(prefix) and not n.startswith(prefix + "data/")
+                     and n.rsplit("/", 1)[-1] not in ("info.json", "checksums.json")}
+            if files:                       # a game the release leaves out gets no list
+                z.writestr(prefix + "checksums.json", json.dumps(files))

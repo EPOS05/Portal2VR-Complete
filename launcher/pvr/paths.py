@@ -15,6 +15,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+from . import checksums
+
 
 def app_dir() -> Path:
     if getattr(sys, "frozen", False):
@@ -56,10 +58,23 @@ def bundled_mod_dir() -> Path:
 EXTRA_MOD_FOLDERS: tuple = ("modfiles_portal1",)
 
 
+def _mod_places() -> dict:
+    """Where each needed folder can be: downloaded, or bundled with the launcher."""
+    places = {"modfiles": (downloaded_mod_dir(), bundled_mod_dir())}
+    for n in EXTRA_MOD_FOLDERS:
+        places[n] = (data_dir() / n, bundled_mod_dir().parent / n)
+    return places
+
+
 def missing_mod_folders() -> list:
-    """Needed folders that are neither downloaded nor came with the launcher."""
-    places = (data_dir(), bundled_mod_dir().parent)
-    return [n for n in EXTRA_MOD_FOLDERS if not any((p / n / "bin" / "d3d9.dll").is_file() for p in places)]
+    """Needed folders with no whole copy, neither downloaded nor bundled with the launcher."""
+    return [n for n, dirs in _mod_places().items() if not any(checksums.usable(d) for d in dirs)]
+
+
+def damaged_mod_folders() -> list:
+    """The missing ones that are there but broken: a copy still has its checksums.json, or should have one."""
+    places = _mod_places()
+    return [n for n in missing_mod_folders() if any((d / checksums.FILE).is_file() or checksums.expected(d) for d in places[n])]
 
 
 def downloaded_mod_dir() -> Path:

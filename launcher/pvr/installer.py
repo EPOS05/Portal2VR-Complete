@@ -27,11 +27,11 @@ from enum import Enum
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
-from . import paths
+from . import checksums, paths
 from .fsutil import HashCache, atomic_write_text
 from .modconfig import ConfigFile
-from .components import FILE as MOD_VERSION_FILE, mod_label, read_mod_version
-from .updater import VERSION_FILE, read_version
+from .components import read_mod_version
+from .updater import read_version
 
 log = logging.getLogger("pvr.installer")
 
@@ -68,12 +68,7 @@ class ModStatus:
     @property
     def mod_version(self) -> str:
         """The mod version to show: the installed one, else the one ready to install."""
-        if not self.installed_version:
-            return mod_label(self.source_version, self.source_mod)
-        number = self.installed_mod
-        if not number and self.installed_version == self.source_version:
-            number = self.source_mod        # installed by a launcher that didn't record it
-        return mod_label(self.installed_version, number)
+        return self.installed_mod if self.installed_version else self.source_mod
 
     @property
     def launchable(self) -> bool:
@@ -95,11 +90,11 @@ def list_mod_files(source_dir: Path) -> List[str]:
     source_dir = Path(source_dir)
     if not source_dir.is_dir():
         return out
-    for root, _dirs, files in os.walk(source_dir):
-        for fn in files:
-            rel = os.path.relpath(os.path.join(root, fn), source_dir).replace("\\", "/")
-            if rel not in (VERSION_FILE, MOD_VERSION_FILE):     # information, not game files
-                out.append(rel)
+    listed = checksums.listed(source_dir)     # with a list, nothing added later is installed
+    for path in checksums.mod_files(source_dir):
+        rel = path.relative_to(source_dir).as_posix()
+        if listed is None or rel in listed:
+            out.append(rel)
     return sorted(out)
 
 
@@ -112,25 +107,6 @@ class Installer:
         self.game = Path(game_dir)
         self.data = Path(data_dir) if data_dir else paths.data_dir()
         self.hashes = hashes or HashCache()
-        self._migrate_legacy()
-
-    def _migrate_legacy(self) -> None:
-        """Installs made under the old name: rename the record and the backups of the game's own files."""
-        old = self.game / "p2vr_manifest.json"
-        if not old.is_file() or self.manifest_path.exists():
-            return
-        try:
-            try:
-                files = list(json.loads(old.read_text(encoding="utf-8"))["files"])
-            except (ValueError, KeyError, TypeError):
-                files = []                      # damaged: rename it anyway, _record() reports it
-            for rel in files:
-                backup = self.game / (rel + ".p2vr_orig")
-                if backup.is_file() and not self._orig_path(rel).exists():
-                    os.replace(backup, self._orig_path(rel))
-            os.replace(old, self.manifest_path)      # last, so an interrupted move is tried again
-        except OSError as exc:
-            log.warning("Could not take over the old install record: %s", exc)
 
     # -- bookkeeping ------------------------------------------------------
     @property
@@ -217,7 +193,9 @@ class Installer:
             return ModStatus(ModState.NO_GAME)
         files = list_mod_files(self.source)
         src_version = read_version(self.source)
-        if not files or not (self.source / "bin" / "d3d9.dll").is_file():
+        if checksums.damaged(self.source, self.hashes):     # can't compare with it
+            return self._status_from_record(src_version)
+        if not files:
             return ModStatus(ModState.NO_SOURCE, source_version=src_version)
         try:
             record = self._record()
@@ -260,6 +238,52 @@ class Installer:
         if not missing and not outdated:
             return ModStatus(ModState.INSTALLED, installed_version or src_version, src_version)
         return ModStatus(ModState.NEEDS_UPDATE, installed_version, src_version, missing, outdated)
+
+    def _status_from_record(self, src_version: Optional[str]) -> ModStatus:
+        """For a damaged source: an install that still matches its record can be played and switched as before."""
+        unknown = ModStatus(ModState.NO_SOURCE, source_version=src_version)
+        try:
+            record = self._record()
+        except InstallError:
+            return unknown
+        on = off = 0
+        for rel, entry in record.get("files", {}).items():
+            if rel.lower() == CONFIG_REL.lower():
+                continue
+            dst = self.game / rel
+            if self._off_path(rel).is_file() and (
+                    not dst.is_file() or self.hashes.sha256(dst) == entry["original"]):
+                off += 1
+            elif dst.is_file() and (rel.lower() in SOFT_FILES or self.hashes.sha256(dst) in entry["mod"]):
+                on += 1
+            else:
+                return unknown
+        if bool(on) == bool(off):            # nothing recorded, or half switched
+            return unknown
+        state = ModState.INSTALLED if on else ModState.DISABLED
+        return ModStatus(state, record.get("version"), src_version)
+
+    def switched_off(self) -> bool:
+        """Did the player switch the mod off? Judged by what was installed, not by the files now in the launcher:
+        a release that adds a file makes status() say NEEDS_UPDATE, but the mod is still switched off.
+
+        A half switched mod (some files on, some off) does not count."""
+        try:
+            record = self._record()
+        except InstallError:
+            return False
+        off = False
+        for rel, entry in record.get("files", {}).items():
+            # settings are never switched, and the game may rewrite its cache while the mod is off
+            if rel.lower() == CONFIG_REL.lower() or rel.lower() in SOFT_FILES:
+                continue
+            dst = self.game / rel
+            if self._off_path(rel).is_file() and (
+                    not dst.is_file() or self.hashes.sha256(dst) == entry["original"]):
+                off = True
+            elif dst.is_file() and self.hashes.sha256(dst) in entry["mod"]:
+                return False
+        return off
 
     def _off_path(self, rel: str) -> Path:
         p = self.game / rel
@@ -316,8 +340,10 @@ class Installer:
         if not self.game.is_dir():
             raise InstallError(f"The {self.game_name} folder does not exist.")
         files = list_mod_files(self.source)
+        if checksums.damaged(self.source, self.hashes):
+            raise InstallError("The launcher's mod files are damaged or incomplete. Press DOWNLOAD & REPAIR.")
         if not files:
-            raise InstallError("No mod files available. Press DOWNLOAD VR MOD to get them.")
+            raise InstallError("No mod files available. Press DOWNLOAD MOD FILES to get them.")
 
         record = self._record()
         old = record.get("files", {})

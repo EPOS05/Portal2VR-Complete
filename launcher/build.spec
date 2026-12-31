@@ -3,9 +3,13 @@
 # SPDX-License-Identifier: GPL-3.0-only
 import os
 import shutil
+import sys
+
+sys.path.insert(0, SPECPATH)
+from pvr import checksums
 
 # Build with:  pyinstaller build.spec
-# Output:      dist/portal_vr_complete/  (a folder: zip it as PortalVRComplete.zip and attach it to a `launcher-vX.Y.Z` release)
+# Output:      dist/portal_vr_complete/  (a folder: zip it as PortalVRComplete.zip and attach it to a `launcher-vX.Y.Z-mod-vX.Y.Z` release)
 #
 # A folder build (not one-file) on purpose: a one-file exe unpacks itself into %TEMP% on every start.
 # The current mod files are bundled in data/modfiles (no cost: nothing is unpacked at start). A mod update replaces
@@ -69,7 +73,10 @@ for folder in ('modfiles', 'modfiles_portal1'):
     source = os.path.join(SPECPATH, '..', folder)
     if not os.path.isfile(os.path.join(source, 'bin', 'd3d9.dll')):
         raise SystemExit(folder + '/bin/d3d9.dll is missing: build the mod first')
-    shutil.copytree(source, os.path.join(coll.name, 'data', folder))
+    shipped = os.path.join(coll.name, 'data', folder)
+    # the same files build_release.py leaves out of the zip, so checksums.json never lists one that isn't in it
+    shutil.copytree(source, shipped, ignore=shutil.ignore_patterns('*.log', '*.pdb'))
+    checksums.write(shipped)            # lets the launcher notice a damaged or partly missing copy
 
 # A release has to carry its licences: ours (GPL v3, mod and launcher) and those of what is built into d3d9.dll.
 shutil.copy(os.path.join(SPECPATH, '..', 'COPYING'), os.path.join(coll.name, 'COPYING'))

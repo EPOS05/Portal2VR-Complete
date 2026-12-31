@@ -35,6 +35,8 @@ class Settings:
     check_updates_on_start: bool = True
     keep_vr_settings: bool = True       # uninstall keeps config.txt so a reinstall restores it
     launch_mode_portal1: str = "exe"    # launch_mode above is Portal 2's
+    seen_version: str = ""              # newest release found to carry this same launcher
+    seen_build: str = ""                # and that launcher's code (pvr.__build__)
 
     # ---- persistence -------------------------------------------------------
     _lock = threading.RLock()
@@ -73,8 +75,6 @@ class Settings:
             if isinstance(default, str) and not isinstance(value, str):
                 continue
             setattr(s, key, value)
-        if "launch_mode_portal1" not in clean:      # it was one setting for both games: keep the choice
-            s.launch_mode_portal1 = s.launch_mode
         for name in ("launch_mode", "launch_mode_portal1"):
             if getattr(s, name) not in LAUNCH_MODES:
                 setattr(s, name, "exe")

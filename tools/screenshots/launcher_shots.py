@@ -23,12 +23,12 @@ def render(repo: Path, out: Path, scale: float) -> list:
     if raster is None or window.raster is None:
         raise RuntimeError("Pillow is required")
 
-    # two numbers: the release the files came from (version.json) and the mod's own, which is the one shown
+    # two numbers: the release the files came from (info.json) and the mod's own, which is the one shown
     mod_dir = repo / "modfiles"
-    release = json.loads((mod_dir / "version.json").read_text(encoding="utf-8"))["tag"]
+    release = json.loads((mod_dir / "info.json").read_text(encoding="utf-8"))["tag"]
     number = read_mod_version(mod_dir)
     if not number:
-        raise RuntimeError("no version in modfiles/mod_version.json")
+        raise RuntimeError("no version in modfiles/info.json")
     major, minor, _patch = __version__.split(".")
     newer = f"{major}.{int(minor) + 1}.0"     # a made-up next release, for the update picture
 
@@ -65,6 +65,9 @@ def render(repo: Path, out: Path, scale: float) -> list:
         def launcher_update_available(self):
             return False
 
+        def shown_version(self):
+            return __version__
+
         def launch_options(self):
             return self.settings.launch_options
 
@@ -79,6 +82,12 @@ def render(repo: Path, out: Path, scale: float) -> list:
                 return "install", "Install VR mod"
             if self.state == ModState.NEEDS_UPDATE and self.missing:
                 return "repair", "Repair VR mod"
+            return None
+
+        def unrecognised(self, game=None):
+            return False
+
+        def replace_action(self):
             return None
 
         def update_action(self):

@@ -52,13 +52,14 @@ Several of these build on other community projects, listed in [Credits](#credits
 <p align="center"><img src="imgs/launcher-ready.png" width="640" alt="The Portal VR Complete launcher"></p>
 
 * **Playing without VR:** set **VR mod** to **Disabled**, then start Portal 2 from Steam as usual.
-* **Updating:** when there is something newer, press **UPDATE**. The launcher updates only what changed (mod, launcher or
-  both), keeps your settings and backups, reinstalls the mod if it was installed, and restarts itself if the launcher changed.
+* **Updating:** when a newer release changes the launcher or a mod, press **UPDATE**. Only what changed is updated, your
+  settings and backups are kept, and a changed mod is reinstalled if it was installed. The launcher restarts only when it
+  was replaced itself. If nothing changed, there is no **UPDATE** button.
 
 <details>
 <summary>Manual install (without the launcher)</summary>
 
-1. Copy the contents of [`modfiles/`](modfiles) (or the mod zip from a release) into `steamapps\common\Portal 2`.
+1. Copy the contents of [`modfiles/`](modfiles) (or of `data/modfiles/` inside `PortalVRComplete.zip`) into `steamapps\common\Portal 2`.
 2. Connect your headset and launch Portal 2 with these launch options:
 
    ```
@@ -316,6 +317,8 @@ modfiles/    exactly what gets installed into the Portal 2 folder (d3d9.dll, VR/
 modfiles_portal1/   the same for the Portal (1) folder
 imgs/        icon and logo (launcher and exe) and the README screenshots
 tools/       the release script (BUILD RELEASE.bat) and the screenshot maker (screenshots/)
+             BUILD PORTAL1.bat (Portal's DLL), portal1/ (Portal checks), CLEAN.bat (removes ignored files or
+             resets to the last commit), make_backgrounds.py (the launcher's backgrounds)
 launcher/    the Python launcher: installs / updates modfiles, switches the mod on or off, starts VR
 dxvk/, thirdparty/   DXVK (our copy, see dxvk/CHANGES.md), MinHook (submodule), OpenVR
 ```
@@ -323,11 +326,13 @@ dxvk/, thirdparty/   DXVK (our copy, see dxvk/CHANGES.md), MinHook (submodule), 
 ### How the launcher works
 * **Game:** the two tabs on the launcher's panel choose Portal or Portal 2. Each has its own folder, launch options and saved VR settings.
 * **Install / update / remove:** copies the files of `modfiles/` (Portal: `modfiles_portal1/`) into the game folder, verified by hash. `VR/config.txt` is
-  never overwritten; new options are merged in. An update is applied to every game the mod is installed in.
+  never overwritten; new options are merged in. An update reinstalls only the games whose mod number changed, or whose installed copy was already behind.
 * **VR mod ON / OFF:** renames the mod's files to `*.vr_off` and back, so the game starts normally from Steam while it is off.
-* **Updates** (checked on start, or Advanced -> CHECK UPDATES): finds the highest-versioned GitHub release that has
-  `PortalVRComplete.zip` and a tag like `launcher-vX.Y.Z-mod-vX.Y.Z` or `vX.Y.Z` (one number for both), and compares the launcher and mod versions separately. Only the newer part is
-  applied (the whole zip is downloaded). Settings, logs and mod files live in the `data` folder next to the launcher exe (`launcher/data` when running from
+* **Updates** (checked on start, or Advanced -> CHECK UPDATES): finds the highest-versioned GitHub release with a tag like `launcher-vX.Y.Z-mod-vX.Y.Z` or `vX.Y.Z` (one number for both). The launcher updates itself only when its own files changed: the build script makes a code from them and puts it, with both mod numbers, in a hidden line in the release description (`<!-- pvr launcher=... portal2=... portal1=... -->`). Without that line it updates on every newer release. UPDATE is not shown when the line matches what is already there, so keep the line, and use the release page from the same build as the zip you attach. Each game's mod files are replaced only when that game's mod number changed (or files are missing);
+  an open game blocks the update only if it needs reinstalling, before the download where that is already known. A game left out of the zip keeps its files, with a warning, and that release is not offered again for it.
+  Where the launcher can't replace itself (run from source, not Windows), only the mods are updated. UPDATE opens the release page instead if the newest release has no
+  `PortalVRComplete.zip` (missing or renamed), or if the zip lacks `portal_vr_complete.exe` (a zip with only mod files is not accepted).
+  Older releases are never used as a fallback. When a game's mod files are missing on the PC, its tab shows DOWNLOAD MOD FILES, also when there is a newer release. Settings, logs and mod files live in the `data` folder next to the launcher exe (`launcher/data` when running from
   source, which git ignores).
 
 ```
@@ -364,19 +369,37 @@ pyinstaller build.spec            # dist/portal_vr_complete/ (a folder, zip it f
 ```
 **Release:** run `tools\BUILD RELEASE.bat`. It builds, tests, packages and refreshes the README screenshots in `imgs/`. The screenshots take the logo and menu backgrounds from your Portal 2 install.
 
+It asks for the project version and each mod's version. Enter takes the suggested number, **K** keeps the current one, or
+you can type your own (such as `1.0.0`). The next patch number is suggested for the project, and for a mod whose files
+changed. Changed files are listed for both mods and the launcher. It also asks for an optional note on whatever changed. After upgrading Python or a library, run it with
+`--force-launcher` so that everyone gets the new launcher. Attach the zip to the release page the script opens, keep the
+hidden line in its description, and commit the files it lists.
+
 **Version files**
 | File | The question it answers | Used for |
 |---|---|---|
-| `launcher/pvr/__init__.py` | Which launcher is this? | Updating the launcher |
-| `modfiles/version.json` | Which release did these files come from? | Updating the mod |
-| `modfiles/mod_version.json` | What's the mod's own number? | Showing people |
+| `launcher/pvr/__init__.py` | Which release built this launcher (`__version__`), and did its files change (`__build__`)? | Updating the launcher |
+| `tools/last_release.json` | What was the last finished build made from? Commit it | Suggesting versions, listing changed files |
+| `modfiles/info.json` | Which release did these files come from, and what's the mod's own number? | Updating the mod, showing people |
+| `data/modfiles/checksums.json` | Is this copy of the mod whole? Made by `build.spec`, only in the built zip | Offering DOWNLOAD & REPAIR |
 
-`modfiles_portal1/` has the same two files for Portal; its `version.json` appears with the first release that includes it.
+`modfiles_portal1/` has the same files for Portal.
+
+To install a mod of your own, put its files (laid out as in the game folder) in `data/modfiles` (Portal 2) or `data/modfiles_portal1` (Portal) (Windows' `desktop.ini` and `Thumbs.db`, and hidden files, are ignored) and leave out `info.json` and `checksums.json`. It needs no `d3d9.dll`, and updates leave it alone.
+
+`checksums.json` lists every mod file with its sha256, and only the files it names are installed. The build also notes the list in `info.json`, so deleting it is noticed. A copy with a listed file missing or changed counts as missing, so the
+tab shows DOWNLOAD & REPAIR (`VR/config.txt` and the sound cache only have to be there). It does not decide whether a mod
+changed: the mod number still does, so raise it whenever the mod changes. Don't commit the file.
+
+`info.json` looks like `{"tag": "v6.1.0", "version": "0.8.2"}`.
+
+When a release has no files for a game, the launcher adds `checked` to that game's `info.json`, for example
+`{"tag": "v6.0.0", "version": "0.1.0", "checked": "v6.1.0"}`: the files are still from `tag`, and UPDATE only returns for a release newer than `checked`.
 
 Another game's files go in `data/modfiles_<game>` in the release zip, and the folder's name goes in `EXTRA_MOD_FOLDERS`
-(`launcher/pvr/paths.py`). Updates then keep it, and the launcher offers to download it when it is missing.
+(`launcher/pvr/paths.py`). Put it in every release zip (`build.spec` requires it). An update from a zip without it keeps the files already there, shows a warning and does not offer that release again (so publish a new version rather than replacing its zip). A game whose mod number did not change keeps its files too, so raise the number whenever its mod changes. The launcher offers to download the folder when it is missing.
 
-`BUILD RELEASE.bat` writes all of them. Neither `.json` file is copied into the game.
+`BUILD RELEASE.bat` writes all of them. Launchers from 6.1.0 copy none of these files into the game.
 
 **Menu tests** (no headset or Windows needed)
 ```

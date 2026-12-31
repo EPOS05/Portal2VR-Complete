@@ -10,7 +10,6 @@ from __future__ import annotations
 import base64
 import io
 import math
-import os
 import tkinter as tk
 from tkinter import font as tkfont
 from typing import Dict, List, Tuple

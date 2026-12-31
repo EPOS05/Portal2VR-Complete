@@ -14,7 +14,6 @@ from __future__ import annotations
 import logging
 import logging.handlers
 import os
-import re
 import shlex
 import threading
 import time
@@ -24,13 +23,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Deque, Dict, Optional, Tuple
 
-from . import __version__, paths, procs, selfupdate, steam
-from .components import mod_label, read_mod_version
+from . import __build__, __version__, checksums, paths, procs, selfupdate, steam
+from .components import read_mod_version
 from .fsutil import HashCache
 from .games import GAMES, PORTAL1, PORTAL2, Game, by_key
 from .installer import MANIFEST, InstallError, Installer, ModState, ModStatus
 from .settings import DEFAULT_LAUNCH_OPTIONS, Settings
-from .updater import (LAUNCHER_TAG_PREFIX, ReleaseInfo, UpdateError, download_and_stage, fetch_bundle, read_version,
+from .updater import (LAUNCHER_TAG_PREFIX, ReleaseInfo, UnexpectedLayout, UpdateError, download_and_stage, fetch_bundle, mark_checked, read_checked, read_version,
                       version_key)
 
 log = logging.getLogger("pvr.core")
@@ -56,15 +55,6 @@ def setup_file_logging(name: str = "launcher.log") -> None:
     except OSError:
         pass
     logging.raiseExceptions = False
-
-
-@dataclass
-class PrimaryAction:
-    """What the big main button should say/do right now (shared by the desktop and VR UIs)."""
-    id: str            # detect | install | repair | download | launch | running | busy
-    label: str
-    hint: str
-    enabled: bool
 
 
 class LauncherCore:
@@ -104,6 +94,7 @@ class LauncherCore:
                     self.log(f"Found {game.name} automatically: {found}", "ok")
         if not self.settings.portal2_path and self.settings.portal1_path:      # only Portal here: start on it
             self.update_setting("game", PORTAL1.key)
+        self._warn_unrecognised()           # also when updates aren't checked at start
 
     # ------------------------------------------------------------------ logging
     def log(self, text: str, level: str = "info") -> None:
@@ -152,13 +143,16 @@ class LauncherCore:
             bundled, downloaded = paths.bundled_mod_dir(), paths.downloaded_mod_dir()
         else:                                             # the other games sit beside Portal 2's
             bundled, downloaded = paths.bundled_mod_dir().parent / folder, paths.data_dir() / folder
-        def valid(d: Path) -> bool:
-            return (d / "bin" / "d3d9.dll").is_file()
-        if valid(downloaded) and valid(bundled):
+        if checksums.own_mod(downloaded):                 # your own mod beats the one that came along
+            return downloaded
+        whole = [d for d in (downloaded, bundled) if checksums.usable(d)]     # a damaged copy loses to a whole one
+        if len(whole) == 2:
             if version_key(read_version(bundled)) > version_key(read_version(downloaded)):
                 return bundled
             return downloaded
-        return downloaded if valid(downloaded) else bundled
+        if whole:
+            return whole[0]
+        return downloaded if checksums.has_mod(downloaded) else bundled
 
     def source_version(self, game: Optional[Game] = None) -> Optional[str]:
         return read_version(self.source_dir(game))
@@ -197,13 +191,47 @@ class LauncherCore:
 
     def update_available(self) -> bool:
         rel = self.latest_release
-        # Portal 2's files stand for the release: every bundle has them, and the other games' come along
-        return bool(rel and version_key(rel.tag) > version_key(self.source_version(PORTAL2)))
+        if not rel:
+            return False
+        # any game behind counts; a game whose files are missing or damaged is offered on its own tab instead
+        broken = paths.missing_mod_folders()
+        here = [g for g in GAMES if g.mod_folder not in broken and checksums.has_mod(self.source_dir(g))
+                and not checksums.own_mod(self.source_dir(g))]
+        # a release already tried that had nothing for a game is not offered again
+        # the release says which mod numbers it has: the same number as here is nothing to download
+        return any(version_key(rel.tag) > max(version_key(self.source_version(g)),
+                                              version_key(read_checked(self.source_dir(g))))
+                   and (not rel.line.get(g.key) or rel.line[g.key] != read_mod_version(self.source_dir(g)))
+                   for g in here)
 
     def launcher_update_available(self) -> bool:
         rel = self.latest_launcher
-        return bool(rel and version_key(rel.tag[len(LAUNCHER_TAG_PREFIX):] if rel.tag.lower().startswith(LAUNCHER_TAG_PREFIX)
-                                        else rel.tag) > version_key(__version__))
+        return bool(rel and version_key(self._number(rel)) > version_key(__version__) and not self._same_launcher(rel))
+
+    @staticmethod
+    def _number(rel: ReleaseInfo) -> str:
+        tag = rel.tag
+        return tag[len(LAUNCHER_TAG_PREFIX):] if tag.lower().startswith(LAUNCHER_TAG_PREFIX) else tag
+
+    @staticmethod
+    def _same_launcher(rel: ReleaseInfo) -> bool:
+        return bool(__build__) and rel.line.get("launcher") == __build__
+
+    def shown_version(self) -> str:
+        """This launcher's version, or that of a newer release which carried this very launcher."""
+        seen = self.settings.seen_version
+        if __build__ and self.settings.seen_build == __build__ and version_key(seen) > version_key(__version__):
+            return seen
+        return __version__
+
+    def _remember_version(self) -> None:
+        rel = self.latest_launcher
+        if not (rel and self._same_launcher(rel)):
+            return
+        number = self._number(rel).split("-mod-")[0].lstrip("vV")
+        if version_key(number) > version_key(self.shown_version()):
+            self.settings.seen_version, self.settings.seen_build = number, __build__
+            self.settings.save()
 
     # ------------------------------------------------------------------ game folder
     def set_game_path(self, path: str) -> Tuple[bool, str]:
@@ -294,7 +322,7 @@ class LauncherCore:
         game = game or self.game
         inst = self._require_game(game)
         self._refuse_if_game_running(game)
-        was_off = inst.status().state == ModState.DISABLED
+        was_off = inst.switched_off()
         self.log(f"Installing Portal VR Complete mod into {game.name}...")
         notes = inst.install(self._progress)
         for n in notes:
@@ -302,7 +330,7 @@ class LauncherCore:
         if was_off:                       # updating must not quietly turn VR back on for someone playing normally
             inst.set_enabled(False)
         self.invalidate_status()
-        self.log(f"Mod {mod_label(self.source_version(game), read_mod_version(self.source_dir(game)))} installed.".replace("  ", " "), "ok")
+        self.log(f"Mod {read_mod_version(self.source_dir(game))} installed.".replace("  ", " "), "ok")
 
     def switch_now(self, enabled: bool) -> None:
         """VR mod on (the game starts in VR) or off (it starts like the untouched game)."""
@@ -332,6 +360,16 @@ class LauncherCore:
         return self.start_task("Uninstalling", lambda: self.uninstall_now(keep_settings), on_done)
 
     # -- updates --------------------------------------------------------------
+    def unrecognised(self, game: Optional[Game] = None) -> bool:
+        """Mod files with neither info.json nor checksums.json: playable, but updates leave them alone."""
+        return checksums.own_mod(self.source_dir(game))
+
+    def _warn_unrecognised(self) -> None:
+        for g in GAMES:
+            if self.unrecognised(g):
+                self.log(f"Found unknown {g.name} mod files - updates won't touch them. "
+                         "Press Download & repair to replace them.", "warn")
+
     def check_update_now(self) -> Optional[ReleaseInfo]:
         self.update_error = None
         try:
@@ -340,14 +378,22 @@ class LauncherCore:
             self.update_error = str(exc)
             self.latest_launcher = None
             self.log(f"Update check failed: {exc}", "warn")
+            self._warn_unrecognised()
             return None
+        self._remember_version()
         if self.update_available():
             self.log(f"Mod update available in release {self.latest_release.tag.lstrip('vV')} "
-                     f"(your Portal 2 mod: {mod_label(self.source_version(PORTAL2), read_mod_version(self.source_dir(PORTAL2))) or 'unknown'}).", "ok")
+                     f"(your mods: {', '.join(f'{g.name} {read_mod_version(self.source_dir(g)) or chr(63)}' for g in GAMES)}).", "ok")
         if self.launcher_update_available():
             self.log(f"Launcher update available: {self.latest_launcher.tag} (you have {__version__}).", "ok")
-        if not (self.update_available() or self.launcher_update_available()):
-            self.log("Launcher and mod files are up to date.")
+        if paths.damaged_mod_folders():           # also beside an update: it explains the repair button
+            self.log("Mod files are damaged or incomplete: press Download & repair.", "warn")
+        elif not (self.update_available() or self.launcher_update_available()):
+            if paths.missing_mod_folders():
+                self.log("Mod files are missing: press Download mod files.", "warn")
+            elif not any(self.unrecognised(g) for g in GAMES):
+                self.log("Launcher and mod files are up to date.")
+        self._warn_unrecognised()
         return self.latest_release
 
     def check_update(self, on_done=None) -> bool:
@@ -375,51 +421,91 @@ class LauncherCore:
         threading.Thread(target=runner, name="pvr-update-check", daemon=True).start()
         return True
 
-    def update_mod_now(self) -> None:
-        """Download the newest release and apply only what is newer: mod files, launcher, or both."""
+    def update_mod_now(self, replace_game: Optional[Game] = None) -> None:
+        """Download the newest release and apply only what is newer: mod files, launcher, or both.
+
+        `replace_game` also replaces that game's unrecognised files, keeping a backup."""
         self.status(force=True)
         if not self.latest_release:
             self.latest_release, self.latest_launcher = fetch_bundle(include_prereleases=False)
         rel, newest_launcher = self.latest_release, self.latest_launcher   # a check may replace these meanwhile
-        mod = self.update_available() or not (self.source_dir(PORTAL2) / "bin" / "d3d9.dll").is_file()
+        mod = self.update_available() or bool(paths.missing_mod_folders()) or replace_game is not None
         launcher = self.launcher_update_available()
+        if not rel.url and (mod or launcher):   # newest release, but without the zip
+            self.manual_update_page = rel.page
+            self.log("This release can't be installed from here: download it from the release page.", "warn")
+            return
         replace = launcher and selfupdate.supported()
         if launcher and not replace:
             self.manual_update_page = newest_launcher.page
             self.log("This launcher can't replace itself here: download the new one from the release page.", "warn")
-        if not (mod or replace or paths.missing_mod_folders()):
+        if not (mod or replace):
             return
         # every game the mod is in gets the new files, not only the one on screen
         installed = [g for g in GAMES if self.mod_in_game(g)] if mod else []
-        for game in installed:
-            self._refuse_if_game_running(game)
+        stale = [g for g in installed if self.installer(g).status().state == ModState.NEEDS_UPDATE]
+        reinstall = []
+        in_zip = set()
+
+        # already known to need reinstalling: say "close the game" now, not after the download
+        for g in installed:
+            source = self.source_dir(g)
+            number = rel.line.get(g.key)
+            if g == replace_game or g in stale or checksums.damaged(source) or (number and number != read_mod_version(source)):
+                self._refuse_if_game_running(g)
+
+        def before_swap(changed: dict) -> None:
+            in_zip.update(changed)
+            if mod and not changed:
+                self.log("This release has no mod files; kept the ones you have.", "warn")
+            else:
+                for g in GAMES if mod else ():
+                    if g.mod_folder not in changed:
+                        kept = "" if g.mod_folder in paths.missing_mod_folders() else "; kept the ones you have"
+                        self.log(f"This release has no files for {g.name}{kept}.", "warn")
+            # only games whose files are new, or whose installed copy was already behind
+            reinstall.extend(g for g in installed if g.mod_folder in changed and (changed[g.mod_folder] or g in stale))
+            for g in reinstall:
+                self._refuse_if_game_running(g)
+
+        current = {g.mod_folder: self.source_dir(g) for g in GAMES}
+        replaced = (replace_game.mod_folder,) if replace_game else ()
         new_dir = paths.data_dir() / "_launcher_new" if replace else None
         self.log("Downloading update...")
-        download_and_stage(rel, paths.data_dir(), self._progress, self.cancel_event, mod=mod, launcher_to=new_dir)
-        self.invalidate_status()
-        if paths.missing_mod_folders():
-            self.log(f"This release has no files for: {', '.join(paths.missing_mod_folders())}", "warn")
+        try:
+            download_and_stage(rel, paths.data_dir(), self._progress, self.cancel_event, mod=mod, launcher_to=new_dir,
+                               current=current, before_swap=before_swap,
+                               keep=tuple(n for n, d in current.items() if checksums.own_mod(d) and n not in replaced),
+                               backup=replaced)
+        except UnexpectedLayout:
+            self.manual_update_page = rel.page            # a newer layout: the user takes it from there
+            self.log("This release can't be installed from here: download it from the release page.", "warn")
+            raise
         if mod:
+            for g in GAMES:
+                source = self.source_dir(g)
+                if g.mod_folder not in in_zip and checksums.has_mod(source) and not checksums.own_mod(source):
+                    mark_checked(self.source_dir(g), rel.tag)
+        self.invalidate_status()
+        if mod and in_zip:
             self.log(f"Mod files from release {rel.tag.lstrip('vV')} downloaded.", "ok")
-        for game in installed:
+        for game in reinstall:
             self.install_now(game)
+        if in_zip & set(replaced):
+            self.log(f"Your previous {replace_game.name} mod files were kept in a .backup folder in data.", "ok")
         if replace:
             selfupdate.start(new_dir)
             self.restart_requested = True
 
-    def update_mod(self, on_done=None) -> bool:
-        return self.start_task("Updating mod", self.update_mod_now, on_done)
+    def update_mod(self, on_done=None, replace_game: Optional[Game] = None) -> bool:
+        return self.start_task("Updating mod", lambda: self.update_mod_now(replace_game), on_done)
 
     # ------------------------------------------------------------------ what the window shows
     def install_action(self) -> Optional[Tuple[str, str]]:
-        """(id, label) of the install / repair button (or of the first download), None when not needed."""
+        """(id, label) of the install / repair button, None when not needed. Missing files: see update_action."""
         if self.busy or not self.game_dir:
             return None
         st = self.status()
-        if st.state == ModState.NO_SOURCE:
-            if self.game.mod_folder in paths.EXTRA_MOD_FOLDERS:
-                return None                              # update_action offers the game files
-            return None if self.mod_in_game() else ("download", "Download mod")
         if st.state == ModState.NOT_INSTALLED:
             return ("install", "Install VR mod")
         if st.state == ModState.NEEDS_UPDATE and st.missing:
@@ -430,19 +516,29 @@ class LauncherCore:
         """(id, label) of the one update button, for the mod, the launcher or both."""
         if self.busy:
             return None
-        if not (self.update_available() or self.launcher_update_available()):
-            return ("get_files", "Download game files") if paths.missing_mod_folders() else None
-        if self.game == PORTAL2 and self.status().state == ModState.NO_SOURCE and not self.launcher_update_available():
-            return None                                   # install_action already offers the download
-        return ("update_files", "Update")
+        if self.game.mod_folder in paths.missing_mod_folders():       # also when there is a newer release
+            if self.game.mod_folder in paths.damaged_mod_folders():
+                return ("repair_files", "Download & repair")
+            return ("get_files", "Download mod files")
+        if self.update_available() or self.launcher_update_available():
+            return ("update_files", "Update")
+        return None
+
+    def replace_action(self) -> Optional[Tuple[str, str]]:
+        """(id, label) of the extra button for unrecognised mod files. Beside Update, which leaves them alone."""
+        if self.busy or not self.unrecognised():
+            return None
+        return ("replace_files", "Download & repair")
 
     def perform(self, action_id: str) -> bool:
         if action_id == "detect":
             return self.detect_game()
         if action_id in ("install", "repair"):
             return self.install()
-        if action_id in ("download", "update_files", "get_files"):
+        if action_id in ("update_files", "get_files", "repair_files"):
             return self.update_mod()
+        if action_id == "replace_files":
+            return self.update_mod(replace_game=self.game)
         return False
 
     # ------------------------------------------------------------------ launching
@@ -517,9 +613,6 @@ class LauncherCore:
         """Change a launcher setting and save it."""
         setattr(self.settings, key, value)
         self.settings.save()
-
-    def reset_launch_options(self) -> None:
-        self.update_setting(self.launch_options_key(), DEFAULT_LAUNCH_OPTIONS)
 
     def shutdown(self) -> None:
         self.cancel_event.set()
