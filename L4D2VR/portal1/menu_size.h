@@ -21,15 +21,6 @@ namespace p1menu
         original(surface, wide, tall);
         if (drawingEyes || width <= 0 || height <= 0 || (wide == width && tall == height))
             return;
-        static int lastWide = 0, lastTall = 0, lines = 0;
-        if (lines < 20 && (wide != lastWide || tall != lastTall))
-        {
-            ++lines;
-            lastWide = wide;
-            lastTall = tall;
-            modLog("mod", "menus asked for the screen size: " + std::to_string(wide) + "x" + std::to_string(tall)
-                + ", told " + std::to_string(width) + "x" + std::to_string(height));
-        }
         wide = width;
         tall = height;
     }
@@ -41,8 +32,6 @@ namespace p1menu
     // it 640 x max(1920, width)/1920 by 480 x max(1080, height)/1080: 640x480 in a normal window, but 842x1235 for an
     // eye-sized picture, which stretched the 600x318 chapter window to 1543x818. It is given the window's size by the
     // same rule. Smaller than 640x480 makes the game divide by zero and crash.
-    //
-    // The log also gets each dialog's size and anything larger than the window.
     using SetSizeFn = void(__thiscall *)(void *, void *, int, int);
     inline SetSizeFn originalSetSize = nullptr;
 
@@ -58,32 +47,12 @@ namespace p1menu
                 const char *name = reinterpret_cast<Name>((*static_cast<void ***>(panels))[36])(panels, panel);
                 if (name && std::strcmp(name, "staticSizingPanel") == 0)
                 {
-                    modLog("menu", "sizing panel " + std::to_string(wide) + "x" + std::to_string(tall) + " made "
-                        + std::to_string(normalWide) + "x" + std::to_string(normalTall));
                     wide = normalWide;
                     tall = normalTall;
                 }
             }
         }
         originalSetSize(panels, panel, wide, tall);
-        static std::string seen;
-        static int lines = 0;
-        if (lines >= 80 || width <= 0 || !panel)
-            return;
-        using Text = const char *(__thiscall *)(void *, void *);
-        void **table = *static_cast<void ***>(panels);
-        const char *type = reinterpret_cast<Text>(table[37])(panels, panel);
-        const bool dialog = type && std::string(type).find("Dialog") != std::string::npos;
-        if (!dialog && wide <= width && tall <= height)
-            return;
-        const char *name = reinterpret_cast<Text>(table[36])(panels, panel);
-        const std::string line = std::string(type ? type : "?") + " \"" + (name ? name : "?") + "\" "
-            + std::to_string(wide) + "x" + std::to_string(tall);
-        if (seen.find("|" + line + "|") != std::string::npos)
-            return;
-        seen += "|" + line + "|";
-        ++lines;
-        modLog("menu", "panel " + line);
     }
 
     inline void WatchPanels()
@@ -103,7 +72,6 @@ namespace p1menu
         originalSetSize = reinterpret_cast<SetSizeFn>(*slot);
         *slot = reinterpret_cast<void *>(&SetSize);
         VirtualProtect(slot, sizeof(void *), access, &access);
-        modLog("mod", "watching menu panel sizes");
     }
 
     // Safe to call again. Before the game first lays out its menus, so from device creation.
@@ -131,6 +99,5 @@ namespace p1menu
         original = reinterpret_cast<GetScreenSizeFn>(*slot);
         *slot = reinterpret_cast<void *>(&GetScreenSize);
         VirtualProtect(slot, sizeof(void *), access, &access);
-        modLog("mod", "menu size taken over, window " + std::to_string(width) + "x" + std::to_string(height));
     }
 }

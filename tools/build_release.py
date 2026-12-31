@@ -131,6 +131,56 @@ def content(root, f):
     return data
 
 
+PORTAL1_DEFINE = "P2VR_PORTAL1"
+# never part of a mod DLL
+NOT_BUILT = {"L4D2VR/l4d2vr.vcxproj.filters", "L4D2VR/menu/test_menu.cpp"}
+
+
+def one_game(code, portal1):
+    """C++ source as one game's build sees it: the other game's #ifdef P2VR_PORTAL1 blocks are taken out.
+    Only the plain forms are read; anything more involved stays in, so it counts for both."""
+    kept, stack = [], []          # stack: [is about Portal, lines are wanted]
+    for line in code.split(b"\n"):
+        line = line.rstrip(b"\r")
+        directive = re.match(rb"\s*#\s*(ifdef|ifndef|if|elif|else|endif)\b([^/]*)", line)
+        if directive:
+            word, what = directive.group(1).decode(), directive.group(2).strip().decode("latin-1")
+            if word.startswith("if"):
+                plain = {"ifdef": {PORTAL1_DEFINE: True}, "ifndef": {PORTAL1_DEFINE: False},
+                         "if": {f"defined({PORTAL1_DEFINE})": True, f"!defined({PORTAL1_DEFINE})": False}}[word]
+                if what in plain:
+                    stack.append([True, plain[what] == portal1])
+                    continue
+                stack.append([False, True])
+            elif stack and stack[-1][0] and word != "elif":
+                if word == "else":
+                    stack[-1][1] = not stack[-1][1]
+                else:
+                    stack.pop()
+                continue
+            elif stack and word == "endif":
+                stack.pop()
+        if line.strip() and all(wanted for _, wanted in stack):
+            kept.append(line)
+    return b"\n".join(kept)
+
+
+def seen_by(folder, rel, data):
+    """What of this file goes into the mod in `folder`: None when nothing does."""
+    portal1 = folder == P1DIR.name
+    if rel in NOT_BUILT or (not portal1 and rel.startswith("L4D2VR/portal1/")) or (portal1 and rel == "L4D2VR/hooks.cpp"):
+        return None
+    if rel.endswith((".cpp", ".h", ".c")) and rel.startswith(("L4D2VR/", "dxvk/")):
+        return one_game(data, portal1)
+    if rel == "L4D2VR/l4d2vr.vcxproj" and not portal1:           # the settings only the Portal build uses
+        only_portal = rb"""Condition="'\$\(PortalGame\)'=='1'\""""
+        data = re.sub(rb"<(PropertyGroup|ItemDefinitionGroup) " + only_portal + rb">.*?</\1>", b"", data, flags=re.S)
+        data = re.sub(rb"<ClCompile [^>\n]*" + only_portal + rb"[^>\n]*/>", b"", data)
+        data = data.replace(b""" Condition="'$(PortalGame)'!='1'\"""", b"")
+        return b"\n".join(line.strip() for line in data.split(b"\n") if line.strip() and b"<!-- Portal 1 build" not in line)
+    return data
+
+
 def mod_files(folder):
     """The code and files a mod is made from. info.json and what a build writes are left out."""
     for top in (*MOD_SOURCES, folder):
@@ -157,8 +207,14 @@ def snapshot():
         data = f.read_bytes()
         return data if b"\0" in data else data.replace(b"\r\n", b"\n")      # text: line endings don't count
 
-    parts = {folder.name: {f.relative_to(ROOT).as_posix(): code(plain(f)) for f in mod_files(folder.name)}
-             for folder in (MODDIR, P1DIR)}
+    parts = {}
+    for folder in (MODDIR, P1DIR):
+        files = parts[folder.name] = {}
+        for f in mod_files(folder.name):
+            rel = f.relative_to(ROOT).as_posix()
+            data = seen_by(folder.name, rel, plain(f))
+            if data is not None:
+                files[rel] = code(data)
     parts["launcher"] = {f.relative_to(ROOT).as_posix(): code(content(ROOT, f)) for f in launcher_files(ROOT)}
     return parts
 

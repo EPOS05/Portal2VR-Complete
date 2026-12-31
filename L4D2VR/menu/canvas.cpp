@@ -29,6 +29,7 @@ Font::Font(const unsigned char* data, unsigned) : impl_(new Impl)
 }
 Font::~Font() = default;
 bool Font::valid() const { return impl_->ok; }
+bool Font::has(int cp) const { return impl_->ok && stbtt_FindGlyphIndex(&impl_->info, cp) != 0; }
 
 float Font::advance(int cp, float px)
 {
@@ -236,6 +237,21 @@ void Canvas::line(float x0f, float y0f, float x1f, float y1f, float t, Color c)
             float u = len2 > 0 ? clamp01((qx * vx + qy * vy) / len2) : 0.f;
             float dx = qx - vx * u, dy = qy - vy * u;
             blend(px, py, c, clamp01(0.5f - (std::sqrt(dx * dx + dy * dy) - t / 2)));
+        }
+}
+
+void Canvas::letter(Font& font, int cp, float x, float baseline, float px, Color c)
+{
+    x -= ox_; baseline -= oy_;
+    const int sub = (int)std::floor((x - std::floor(x)) * 4.f) & 3;
+    const Font::Glyph& g = font.glyph(cp, px, sub);
+    const int gx = (int)std::floor(x) + g.xoff;
+    const int gy = (int)std::floor(baseline + 0.5f) + g.yoff;
+    for (int j = 0; j < g.h; ++j)
+        for (int i = 0; i < g.w; ++i)
+        {
+            const uint8_t a = g.alpha[(size_t)j * g.w + i];
+            if (a) blend(gx + i, gy + j, c, a / 255.f);
         }
 }
 

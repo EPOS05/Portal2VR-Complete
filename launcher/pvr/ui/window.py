@@ -750,7 +750,9 @@ class GameMenu(PictureCanvas):
 
         value_right = self._value_right.get(i, right)
         label = self.fit(r.label, self.f_row, value_right - (x0 + pad) - px(16)) if r.buttons else r.label   # never run under the buttons
-        self.create_text(x0 + pad, cy, text=label, font=self.f_row, fill=ink, anchor="w", tags=tag)
+        # under a question, the switch starts where the question's text does, not under the badge
+        indent = px(86) if [row.kind for row in self.rows] == ["message", "toggle"] else 0
+        self.create_text(x0 + pad + indent, cy, text=label, font=self.f_row, fill=ink, anchor="w", tags=tag)
 
         if r.kind in ("toggle", "choice"):
             text = r.value if r.kind == "choice" else "-" if r.on is None else ("Enabled" if r.on else "Disabled")
@@ -825,10 +827,17 @@ class GameMenu(PictureCanvas):
         panel_y0 = y + tab_h
         self._x0, self._x1, self._pad = x0, x1, pad
 
-        heights = [self._message_height(r.label, x1 - x0 - 2 * pad - px(86)) if r.kind == "message" else
+        # a question with one switch under it: less air around the text, and the same below the switch
+        ask = [r.kind for r in self.rows] == ["message", "toggle"]
+        heights = [self._message_height(r.label, x1 - x0 - 2 * pad - px(86), ask) if r.kind == "message" else
                    px(82) if r.kind == "entry" else px(46) if r.kind == "heading" else px(70) if r.kind == "play" else px(50) for r in self.rows]
         gap = px(10)                                        # above the big button
-        panel_y1 = panel_y0 + sum(heights) + px(20) + gap * sum(r.kind == "play" for r in self.rows)
+        panel_y1 = panel_y0 + sum(heights) + px(20) + gap * sum(r.kind == "play" for r in self.rows) + (px(34) if ask else 0)
+
+        if self.fixed_height and not self.header:
+            tall = panel_y1 - y + px(18) + len(self.button_rows) * px(50) - px(12)
+            shift = max(0, (self.fixed_height - tall) // 2) - y
+            y, panel_y0, panel_y1 = y + shift, panel_y0 + shift, panel_y1 + shift
 
         self.plate_box = (x0, y, x1, panel_y1)
         if self.tabs:
@@ -902,10 +911,12 @@ class GameMenu(PictureCanvas):
             self._height = by + px(2)
             self.configure(height=self._height)
 
-    def _message_height(self, text: str, width: int) -> int:
+    def _message_height(self, text: str, width: int, snug: bool = False) -> int:
         probe = self.create_text(0, 0, text=text, font=self.f_row, width=width, anchor="nw")
         x0, y0, x1, y1 = self.bbox(probe)
         self.delete(probe)
+        if snug:
+            return y1 - y0 + self.px(50)
         return max(self.px(200), y1 - y0 + self.px(90))        # roomy, like the game's dialogs
 
     # ------------------------------------------------------------ pointer
@@ -1342,8 +1353,7 @@ class AdvancedScreen(tk.Frame):
         s = self.core.settings
         px = win.px
 
-        self.vals: Dict[str, bool] = {"steam": getattr(s, self.core.launch_mode_key()) == "steam", "check": s.check_updates_on_start,
-                                      "keep": s.keep_vr_settings}
+        self.vals: Dict[str, bool] = {"steam": getattr(s, self.core.launch_mode_key()) == "steam", "check": s.check_updates_on_start}
         self.menu = win.scene("ADVANCED", parent=self, logo=False, plate=ADVANCED_W)
         self.menu.pack()
         self.entry = TextBox(self.menu, (FONT, -px(21)), self.core.launch_options())
@@ -1369,7 +1379,6 @@ class AdvancedScreen(tk.Frame):
             self._toggle("steam", f"Start through Steam (not {core.game.exe})"),
             # the same for both games
             MenuRow("General options", kind="heading"),
-            self._toggle("keep", "Keep my VR settings when removing"),
             self._toggle("check", "Check for updates on start"),
             MenuRow("Project", buttons=[(self._check_text(), self.check, not (core.busy or core.checking)),
                                         ("GITHUB", lambda: open_url(GITHUB_URL), True)])]
@@ -1415,8 +1424,7 @@ class AdvancedScreen(tk.Frame):
     def _unsaved(self) -> bool:
         s = self.core.settings
         return (self.entry.get() != self.core.launch_options() or
-                self.vals != {"steam": getattr(s, self.core.launch_mode_key()) == "steam", "check": s.check_updates_on_start,
-                              "keep": s.keep_vr_settings})
+                self.vals != {"steam": getattr(s, self.core.launch_mode_key()) == "steam", "check": s.check_updates_on_start})
 
     def find_game(self) -> None:
         self.win.core_detect()
@@ -1434,8 +1442,7 @@ class AdvancedScreen(tk.Frame):
         """Put every option on this screen (not only the launch options) back to its default. SAVE keeps it."""
         d = Settings()
         self.entry.set(d.launch_options)          # the same default for every game
-        self.vals.update({"steam": d.launch_mode == "steam", "check": d.check_updates_on_start,
-                          "keep": d.keep_vr_settings})
+        self.vals.update({"steam": d.launch_mode == "steam", "check": d.check_updates_on_start})
         self._render()
 
     def save(self) -> None:
@@ -1443,7 +1450,6 @@ class AdvancedScreen(tk.Frame):
         c.update_setting(c.launch_options_key(), " ".join(self.entry.get().split()) or DEFAULT_LAUNCH_OPTIONS)
         c.update_setting(c.launch_mode_key(), "steam" if self.vals["steam"] else "exe")
         c.update_setting("check_updates_on_start", bool(self.vals["check"]))
-        c.update_setting("keep_vr_settings", bool(self.vals["keep"]))
         self.win.back()
 
 
@@ -1454,16 +1460,23 @@ class RemoveScreen(tk.Frame):
         super().__init__(win.root, bg=BG)
         self.win = win
         self.keep = win.core.settings.keep_vr_settings
-        kept = ("Your VR settings are kept and come back if you install again." if self.keep
-                else "Your VR settings are deleted too (see Advanced to change this).")
-        message = (f"Remove the VR mod? {win.core.game.name} goes back to the way it was before. {kept}\n\n"
-                   "To just play without VR, switch the VR mod off instead.")
         self.menu = win.scene("Remove VR mod", parent=self, plate=WIDE_W)
         self.menu.pack()
-        self.menu.set([MenuRow(message, kind="message")],
-                      [[MenuButton("REMOVE", self.remove), MenuButton("CANCEL", win.back)]])
+        self._render()
         self.menu.set_foot("", *win.menu._foot[1:])      # the same bottom line as on the status screen
 
+    def _render(self) -> None:
+        message = (f"Remove the VR mod? {self.win.core.game.name} goes back to the way it was before.\n\n"
+                   "To just play without VR, switch the VR mod off instead.")
+        self.menu.set([MenuRow(message, kind="message"),
+                       MenuRow("Keep my VR settings", kind="toggle", on=self.keep, click=self._flip)],
+                      [[MenuButton("REMOVE", self.remove), MenuButton("CANCEL", self.win.back)]])
+
+    def _flip(self) -> None:
+        self.keep = not self.keep
+        self._render()
+
     def remove(self) -> None:
+        self.win.core.update_setting("keep_vr_settings", self.keep)     # offered again next time
         self.win.back()
         self.win.core.uninstall(self.keep)

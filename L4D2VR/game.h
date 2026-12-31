@@ -94,6 +94,7 @@ public:
     float ConVarValue(const char *name, float fallback);
     // Sets one directly, which also works for those the console only takes with cheats on
     void SetConVar(const char *name, int value);
+    int SwapConVar(const char *name, int value);
     void ClientCmd_Unrestricted(const char *szCmdString);
 
     typedef void *(__cdecl *tCreateInterface)(const char *name, int *returnCode);

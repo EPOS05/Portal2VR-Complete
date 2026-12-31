@@ -8,19 +8,6 @@
 #include "offsets.h"
 #include "sigscanner.h"
 
-#ifdef P2VR_PORTAL1
-// Startup trace: the address of the eye hook must be the same from the scan to the moment it is hooked.
-static void traceEyeHook(const Game *game, const char *when)
-{
-    char line[256];
-    sprintf_s(line, sizeof(line), "%s: client.dll %p, RenderView %p, offsets %p, game %p, sizes %u %u", when,
-        reinterpret_cast<void *>(game->m_BaseClient), reinterpret_cast<void *>(game->m_Offsets->RenderView.address),
-        static_cast<void *>(game->m_Offsets), static_cast<const void *>(game),
-        static_cast<unsigned>(sizeof(Game)), static_cast<unsigned>(sizeof(VR)));
-    modLog("mod", line);
-}
-#endif
-
 Game::Game()
 {
     while (!(m_BaseClient = (uintptr_t)GetModuleHandle("client.dll")))
@@ -79,13 +66,7 @@ Game::Game()
     m_ClientMode = **(IClientMode***)(m_Offsets->g_pClientMode.address);
 #endif
 
-#ifdef P2VR_PORTAL1
-    traceEyeHook(this, "scanned");
-#endif
     m_VR = new VR(this);
-#ifdef P2VR_PORTAL1
-    traceEyeHook(this, "VR started");
-#endif
     m_Hooks = new Hooks(this);
 
     m_Initialized = true;
@@ -104,13 +85,20 @@ void *Game::GetInterface(const char *dllname, const char *interfacename)
 // The console variable itself (the parent, where its value is kept), or null.
 static uint8_t *findConVar(Game *game, const char *name)
 {
-    static void *cvars = game->GetInterface("vstdlib.dll", "VEngineCvar007");
+#ifdef P2VR_PORTAL1
+    constexpr const char *kVersion = "VEngineCvar004";
+    constexpr int kFindVar = 13;
+#else
+    constexpr const char *kVersion = "VEngineCvar007";
+    constexpr int kFindVar = 16;
+#endif
+    static void *cvars = game->GetInterface("vstdlib.dll", kVersion);
     if (!cvars)
         return nullptr;
 
     // ICvar::FindVar, at the place in its list the game's own code calls it from
     typedef uint8_t *(__thiscall *tFindVar)(void *, const char *);
-    uint8_t *var = ((tFindVar)(*(void ***)cvars)[16])(cvars, name);
+    uint8_t *var = ((tFindVar)(*(void ***)cvars)[kFindVar])(cvars, name);
     if (!var)
         return nullptr;
 
@@ -126,11 +114,28 @@ float Game::ConVarValue(const char *name, float fallback)
 
 void Game::SetConVar(const char *name, int value)
 {
+#ifdef P2VR_PORTAL1
+    // Writing has never worked in Portal 1 (the lookup asked for Portal 2's interface), and carrying was built and
+    // tested that way. Kept off until each setting written here has been tried in Portal 1.
+    return;
+#endif
     if (uint8_t *var = findConVar(this, name))
     {
         *(float *)(var + 0x2C) = (float)value;
         *(int *)(var + 0x30) = value;                      // ConVar::m_nValue
     }
+}
+
+// Writes a setting in memory only, and gives back what it was. For values that are put back straight away.
+int Game::SwapConVar(const char *name, int value)
+{
+    uint8_t *var = findConVar(this, name);
+    if (!var)
+        return value;
+    const int before = *(int *)(var + 0x30);
+    *(float *)(var + 0x2C) = (float)value;
+    *(int *)(var + 0x30) = value;
+    return before;
 }
 
 void Game::errorMsg(const char *msg)

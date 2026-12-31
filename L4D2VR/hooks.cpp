@@ -1092,12 +1092,6 @@ void Hooks::DrawAtHand(void *ecx, void *renderContext, void *state, const ModelR
 	for (int i = 0; i < count; ++i)
 		ConcatTransforms(change, bones[i], moved[i]);
 
-	static bool logged = false;
-	if (!logged)
-	{
-		logged = true;
-		modLog("mod", "Carried object is drawn at the hand");
-	}
 
 	ModelRenderInfo_t there = info;
 	there.origin = target + (info.origin - base.origin);

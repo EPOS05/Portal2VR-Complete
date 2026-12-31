@@ -74,24 +74,40 @@ describe the Portal 2 version unless they say otherwise.
 
 To play, click the **Portal** tab in the launcher, press **INSTALL VR MOD**, then **PLAY IN VR**.
 
-**Meant to work:** stereo view with head tracking, the portal gun in your hand, portals fired from your hand, picking up
-and carrying, walking and turning with the sticks, the view turning through portals, controller bindings, vibration, and
-the aim dot or laser. It is early, so expect rough edges.
+**What works:**
+
+* Stereo view with head tracking
+* The portal gun in your hand, with portals fired from your hand
+* Picking up and carrying objects, also through portals, and walking past what you carry
+* Walking and turning with the sticks
+* Room-scale walking with wall collision
+* Peeking, shooting and walking through portals in your room
+* Seeing your body where you stand while peeking
+* The view turning through portals
+* Gun collision: walls stop the gun in your hand
+* Physical crouching: duck in real life to duck in the game
+* Controller bindings and vibration, including landing
+* The aim dot or laser
+* The GAME page of VR settings: captions, portal funneling and volume
+* Subtitles on a panel below where you look, in the game's caption colours. Turn them on under **GAME** →
+  **Captions** → **Subtitles**
+
+It is early, so expect rough edges.
+
+If you installed an earlier version, your `config.txt` keeps its old values. Turn **Gun collision**, **Physical crouch**
+and **Walk through portals** on in VR settings.
 
 **Not in the Portal version yet.** These are switched off in the mod, so changing them in `config.txt` does nothing:
 
-* Room-scale walking, and walking through portals in your room (`RoomScale`, `RoomScalePortals`)
-* Walls stopping the gun (`GunCollision`)
 * The VR main and pause menus (`PauseMenuVR`, `MenuDistance`). Portal's own menus are shown on a panel, with a
   **VR SETTINGS** tab next to them
-* Physical crouching and crouch compensation (`PhysicalCrouch`, `CrouchDepth`)
-* Landing vibration
-* The GAME page of VR settings
 
 **Known issues**
 
-* **Use Defaults** in VR settings crashes the game. Don't press it for now.
 * Ceiling portals: going through while looking level or down has a delay of about 0.2 seconds before you see the far side.
+* Subtitles are drawn by the mod, because the game's own HUD came out empty when painted to a panel in VR.
+  Cyrillic, Greek and Asian text uses the fonts that come with Windows and has had little testing. Right-to-left
+  and other scripts that need letter shaping (Arabic, Hebrew) won't display correctly.
 
 <details>
 <summary>Manual install and removal (without the launcher)</summary>
@@ -291,7 +307,7 @@ If the game is crashing, try:
 * Halfway through a portal, looking sideways, the gun and the portal's glow can vanish in one eye for a moment
 
 **Planned**
-* Portal 1: more of the VR features (room-scale, VR menus, walking through portals in your room)
+* Portal 1: the VR main and pause menus
 * VR versions of Portal 2's other screens (co-op, community test chambers, options, add-ons), which are still flat
 
 ## Log files

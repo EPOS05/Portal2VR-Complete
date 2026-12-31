@@ -6,4 +6,5 @@ $overbrightfactor 6
 $translucent 1
 
 $splinetype 1
+$depthblend 0
 }

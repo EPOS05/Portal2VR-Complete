@@ -272,3 +272,43 @@ def test_half_switched_is_not_switched_off(mod_source, game_dir, tmp_path):
     dll = game_dir / "bin" / "d3d9.dll"
     inst._off_path("bin/d3d9.dll").replace(dll)
     assert not inst.switched_off()
+
+
+def test_switching_off_hides_the_dlc_folder_from_the_game(tmp_path):
+    source, game = tmp_path / "modfiles", tmp_path / "Portal 2"
+    for rel in ("bin/d3d9.dll", "portal2_dlc3/pak01_dir.vpk", "portal2_dlc3/maps/soundcache/_master.cache"):
+        (source / rel).parent.mkdir(parents=True, exist_ok=True)
+        (source / rel).write_bytes(rel.encode())
+    game.mkdir()
+    inst = Installer(source, game, tmp_path / "data")
+    inst.install()
+    inst.set_enabled(False)
+    assert not (game / "portal2_dlc3").exists()
+    assert inst.status().state == ModState.DISABLED and inst.switched_off()
+
+    cache = game / "portal2_dlc3" / "maps" / "soundcache" / "_master.cache"     # made again while off
+    cache.parent.mkdir(parents=True)
+    cache.write_bytes(b"new")
+    assert inst.status().state == ModState.DISABLED
+
+    inst.set_enabled(True)
+    assert inst.status().state == ModState.INSTALLED
+    assert cache.read_bytes() == b"portal2_dlc3/maps/soundcache/_master.cache"
+    assert not (game / "portal2_dlc3.vr_off").exists()
+
+    inst.set_enabled(False)
+    inst.uninstall()
+    assert list(game.iterdir()) == []
+
+
+def test_a_dlc_folder_with_someone_elses_files_stays(tmp_path):
+    source, game = tmp_path / "modfiles", tmp_path / "Portal 2"
+    (source / "portal2_dlc3").mkdir(parents=True)
+    (source / "portal2_dlc3" / "pak01_dir.vpk").write_bytes(b"ours")
+    (game / "portal2_dlc3").mkdir(parents=True)
+    (game / "portal2_dlc3" / "other.txt").write_bytes(b"theirs")
+    inst = Installer(source, game, tmp_path / "data")
+    inst.install()
+    inst.set_enabled(False)
+    assert (game / "portal2_dlc3" / "other.txt").read_bytes() == b"theirs"
+    assert inst.status().state == ModState.DISABLED

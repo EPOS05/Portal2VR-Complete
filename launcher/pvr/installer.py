@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import shutil
 from dataclasses import dataclass, field
 from enum import Enum
@@ -42,6 +43,9 @@ SOFT_FILES = {CONFIG_REL.lower(), "portal2_dlc3/maps/soundcache/_master.cache"}
 OFF_SUFFIX = ".vr_off"      # a switched-off mod file: bin/d3d9.dll -> bin/d3d9.dll.vr_off
 ORIG_SUFFIX = ".pvr_orig"  # the file that was there before the mod
 MANIFEST = "pvr_manifest.json"  # lives in the game folder
+# Portal 2 loads a portal2_dlcN folder just because it is there, so switching off has to rename the folder too
+DLC_DIR = re.compile(r"portal2_dlc\d+", re.IGNORECASE)
+GENERATED = "maps/soundcache/"    # inside a DLC folder: the game writes these again by itself
 
 ProgressCb = Callable[[float, str], None]
 
@@ -212,7 +216,8 @@ class Installer:
                 continue
             original = entries.get(rel, {}).get("original")
             if self._off_path(rel).is_file() and (
-                    not dst.is_file() or (original and self.hashes.sha256(dst) == original)):
+                    rel.lower() in SOFT_FILES or not dst.is_file()
+                    or (original and self.hashes.sha256(dst) == original)):
                 off.append(rel)
                 continue
             if dst.is_file() and self._matches_source(rel, dst):
@@ -252,7 +257,8 @@ class Installer:
                 continue
             dst = self.game / rel
             if self._off_path(rel).is_file() and (
-                    not dst.is_file() or self.hashes.sha256(dst) == entry["original"]):
+                    rel.lower() in SOFT_FILES or not dst.is_file()
+                    or self.hashes.sha256(dst) == entry["original"]):
                 off += 1
             elif dst.is_file() and (rel.lower() in SOFT_FILES or self.hashes.sha256(dst) in entry["mod"]):
                 on += 1
@@ -287,7 +293,43 @@ class Installer:
 
     def _off_path(self, rel: str) -> Path:
         p = self.game / rel
+        top, _, rest = rel.partition("/")
+        if rest and DLC_DIR.fullmatch(top):
+            parked = self.game / (top + OFF_SUFFIX)
+            if parked.is_dir():       # the whole folder is put away
+                p = parked / rest
         return p.with_name(p.name + OFF_SUFFIX)
+
+    # -- DLC folders ---------------------------------------------------------
+    @staticmethod
+    def _dlc_folders(files) -> List[str]:
+        return sorted({r.split("/")[0] for r in files if "/" in r and DLC_DIR.fullmatch(r.split("/")[0])})
+
+    def _park(self, files) -> None:
+        """Rename a switched-off DLC folder, so the game no longer sees it. A folder that still holds anything
+        else (another mod, restored originals) stays where it is."""
+        for top in self._dlc_folders(files):
+            live, parked = self.game / top, self.game / (top + OFF_SUFFIX)
+            if not live.is_dir() or parked.exists():
+                continue
+            inside = [p.relative_to(live).as_posix() for p in live.rglob("*") if p.is_file()]
+            if any(n.endswith(OFF_SUFFIX) for n in inside) and all(
+                    n.endswith(OFF_SUFFIX) or n.lower().startswith(GENERATED) for n in inside):
+                os.replace(live, parked)
+
+    def _unpark(self, files) -> None:
+        for top in self._dlc_folders(files):
+            live, parked = self.game / top, self.game / (top + OFF_SUFFIX)
+            if not parked.is_dir():
+                continue
+            if not live.exists():
+                os.replace(parked, live)
+                continue
+            for p in [p for p in parked.rglob("*") if p.is_file()]:     # something made the folder again
+                dst = live / p.relative_to(parked)
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                os.replace(p, dst)
+            shutil.rmtree(parked, ignore_errors=True)                    # only empty folders are left
 
     def _orig_path(self, rel: str) -> Path:
         p = self.game / rel
@@ -310,6 +352,7 @@ class Installer:
             return 0
         moved = 0
         try:
+            self._unpark(files)
             for i, rel in enumerate(files, 1):
                 report(i / len(files), f"{'Enabling' if enabled else 'Disabling'} {rel}")
                 on, off, orig = self.game / rel, self._off_path(rel), self._orig_path(rel)
@@ -324,11 +367,15 @@ class Installer:
                             self._write_record(record)
                     os.replace(off, on)
                     moved += 1
+                elif not enabled and rel.lower() in SOFT_FILES and off.is_file() and on.is_file():
+                    on.unlink()          # written again by the game; the mod's own copy is already put away
                 elif not enabled and on.is_file() and self._is_ours(rel, on, entry):
                     os.replace(on, off)
                     if orig.is_file():
                         shutil.copy2(orig, on)
                     moved += 1
+            if not enabled:
+                self._park(files)
         except PermissionError as exc:
             raise InstallError(f"A file is in use. Close {self.game_name} (and SteamVR if it holds the files), then try again.") from exc
         return moved
@@ -348,6 +395,10 @@ class Installer:
         record = self._record()
         old = record.get("files", {})
         src_version = read_version(self.source)
+        try:
+            self._unpark(set(old) | set(files))
+        except OSError as exc:
+            raise InstallError(f"Could not open the switched-off mod folder ({exc}). Close {self.game_name} and try again.") from exc
         version_changed = record.get("version") != src_version
         notes: List[str] = []
 
@@ -474,6 +525,7 @@ class Installer:
 
         dirs = set()
         try:
+            self._unpark(files)
             for i, rel in enumerate(files, 1):
                 report(i / len(files) * 0.9, f"Removing {rel}")
                 dirs.add((self.game / rel).parent)

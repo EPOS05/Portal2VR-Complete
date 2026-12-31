@@ -206,7 +206,9 @@ SettingsPanel::SettingsPanel(SettingsHost* host) : host_(host)
             choice("Captions", "Captions", "Text for speech, or for speech and sounds.", 0,
                    { { 0, "Off" }, { 1, "Subtitles" }, { 2, "Captions" } }),
             choice("GameFunneling", "Portal funneling", "Helps you fall into portals.", 1, { { 0, "Off" }, { 1, "On" } }),
+#ifndef P2VR_PORTAL1        // Portal 1 has no game instructor
             choice("GameHints", "Game hints", "The on-screen tips.", 1, { { 0, "Off" }, { 1, "On" } }),
+#endif
             number("GameVolume", "Sound volume", "Overall volume.", 100, 0, 100, 10, 0, "%"),
             number("GameMusic", "Music volume", "Music only.", 100, 0, 100, 10, 0, "%"),
         } },

@@ -132,11 +132,11 @@ def test_advanced_reset_options_restores_every_option(root):
                                                update_available=lambda: False, launcher_update_available=lambda: False, checking=False,
                                                procs={}, mod_in_game=lambda: False))
     dlg = AdvancedScreen(win)
-    assert dlg.vals == {"steam": True, "check": False, "keep": False}
+    assert dlg.vals == {"steam": True, "check": False}
     dlg.reset()
     d = Settings()
     assert dlg.entry.get() == d.launch_options
-    assert dlg.vals == {"steam": False, "check": True, "keep": True}
+    assert dlg.vals == {"steam": False, "check": True}
     dlg.destroy()
 
 

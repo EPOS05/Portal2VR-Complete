@@ -2,6 +2,7 @@
 // client.dll's own particle functions. Anything missing leaves Update() returning false, and the caller keeps the
 // flat SteamVR beam.
 #pragma once
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <string>
@@ -19,6 +20,7 @@ namespace p1laser
     struct Vec3 { float x, y, z; };     // passed by value to the game
     typedef bool(__thiscall *tReadConfig)(void *manager, const char *file, bool precache, bool decommit);
     typedef void *(__thiscall *tFindSystem)(void *manager, const char *name);
+    typedef void(__thiscall *tPrecache)(void *system);
     typedef void *(__thiscall *tCreate)(void *property, const char *name, int attachType, int attachment, Vec3 offset);
     typedef void(__thiscall *tSetControlPoint)(void *effect, int point, const Vector &position);
     typedef void(__thiscall *tStopEmission)(void *effect, bool infiniteOnly, bool removeParticles, bool wake);
@@ -29,6 +31,7 @@ namespace p1laser
     inline tReadConfig readConfig;
     inline tFindSystem findSystem;
     inline tCreate create;
+    inline tPrecache precache;
     inline tSetControlPoint setControlPoint;
     inline tStopEmission stopEmission;
     inline void **managerSlot;
@@ -55,10 +58,11 @@ namespace p1laser
         readConfig = reinterpret_cast<tReadConfig>(find("55 8B EC 81 EC 38 02 00 00 53 56 8B 75 08 8B D9 80 3E 21 75 05 C6 45 0C 01"));
         findSystem = reinterpret_cast<tFindSystem>(find("55 8B EC 51 56 8B B1 8C 00 00 00 8D 45 FE 57 FF 75 08 50 8D 4E 14"));
         create = reinterpret_cast<tCreate>(find("55 8B EC 83 EC 08 53 56 8B F1 8B 0D ? ? ? ? 89 75 FC 57 85 C9 74 14 FF 75 08 8B 01 68"));
+        precache = reinterpret_cast<tPrecache>(find("55 8B EC 83 EC 14 57 8B F9 89 7D EC 8A 87 4E 03 00 00 A8 01 0F 85"));
         setControlPoint = reinterpret_cast<tSetControlPoint>(find("55 8B EC 53 8B 5D 0C 57 8B F9 83 BF 44 1A 00 00 FF 0F 84"));
         stopEmission = reinterpret_cast<tStopEmission>(find("55 8B EC 53 8B 5D 08 56 8B F1 83 BE 44 1A 00 00 FF 74 72"));
         const auto use = static_cast<const uint8_t *>(find("6A 00 57 8B CB E8 ? ? ? ? 8B 0D ? ? ? ? 50 E8 ? ? ? ? 83 C3 10 4E 75 E4"));
-        if (!readConfig || !findSystem || !create || !setControlPoint || !stopEmission || !use)
+        if (!readConfig || !findSystem || !create || !precache || !setControlPoint || !stopEmission || !use)
             return Fail("particle functions not found in client.dll");
         std::memcpy(&managerSlot, use + 12, sizeof(managerSlot));     // the manager's address, as that code loads it
         return true;
@@ -104,12 +108,17 @@ namespace p1laser
         if (!Alive(property))
         {
             const char *name = portal == 2 ? kOrange : portal == 1 ? kBlue : kWhite;
-            if (!findSystem(*managerSlot, name))
+            void *system = findSystem(*managerSlot, name);
+            if (!system)
             {
                 readConfig(*managerSlot, kFile, true, false);
-                if (!findSystem(*managerSlot, name))
+                system = findSystem(*managerSlot, name);
+                if (!system)
                     return Fail("particles/pvr_laser.pcf did not load");
             }
+            // A level change keeps the definition but releases its materials, and making an effect then crashes
+            // the game in client.dll. This loads them again, and does nothing while they are still loaded.
+            precache(system);
             effect = create(property, name, kCustomOrigin, 0, Vec3{ 0, 0, 0 });
             owner = property;
             effectPortal = portal;

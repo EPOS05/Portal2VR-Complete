@@ -46,6 +46,7 @@ public:
     float advance(int codepoint, float px);
     float capHeight(float px);
     bool valid() const;
+    bool has(int codepoint) const;          // whether the font can draw this character
 
 private:
     struct Impl;
@@ -112,6 +113,8 @@ public:
     void text(Font& font, const std::string& s, float x, float y, float px, Color c,
               Align align = Align::Left, float tracking = 0.f);
     float textWidth(Font& font, const std::string& s, float px, float tracking = 0.f);
+    // One character of any alphabet (a Unicode code point), with its left edge at `x` on the line `baseline`.
+    void letter(Font& font, int codepoint, float x, float baseline, float px, Color c);
 
 private:
     void blend(int x, int y, Color c, float coverage);

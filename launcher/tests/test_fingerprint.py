@@ -127,3 +127,11 @@ def test_changed_files_are_found_without_git(tmp_path, monkeypatch):
     assert build_release.differences(old["modfiles"], new["modfiles"]) == []
     assert build_release.differences(old["modfiles_portal1"], new["modfiles_portal1"]) == [
         "changed modfiles_portal1/VR/config.txt", "added   modfiles_portal1/VR/new.txt"]
+
+
+def test_one_games_code_does_not_count_for_the_other():
+    code = b"a\n#ifdef P2VR_PORTAL1\none\n#else\ntwo\n#endif\n#ifndef P2VR_PORTAL1\nthree\n#endif\nb"
+    assert build_release.one_game(code, False) == b"a\ntwo\nthree\nb"
+    assert build_release.one_game(code, True) == b"a\none\nb"
+    assert build_release.seen_by("modfiles", "L4D2VR/portal1/hooks_portal1.cpp", code) is None
+    assert build_release.seen_by("modfiles_portal1", "L4D2VR/hooks.cpp", code) is None

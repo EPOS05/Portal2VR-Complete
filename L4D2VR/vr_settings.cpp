@@ -171,6 +171,11 @@ public:
 
     void set(const std::string &key, double value) override
     {
+#ifdef P2VR_PORTAL1
+        // Not ported yet: it runs on Portal 2's internals. A toggle, or USE DEFAULTS, would switch it on here.
+        if (key == "PauseMenuVR")
+            return;
+#endif
         if (isGameSetting(key))
         {
             if (std::fabs(gameValue(key) - value) >= 0.5) setGameValue(key, (int)std::llround(value));

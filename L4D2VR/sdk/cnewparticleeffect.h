@@ -32,6 +32,10 @@ class CPortal_Base2D
 {
 public:
 	inline VMatrix MatrixThisToLinked() {
+#ifdef P2VR_PORTAL1
+		return *(VMatrix*)((uintptr_t)this + 0x864);	// C_Prop_Portal, client.dll
+#else
 		return *(VMatrix*)((uintptr_t)this + 0x4C4);
+#endif
 	};
 };

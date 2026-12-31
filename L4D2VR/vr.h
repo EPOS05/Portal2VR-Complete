@@ -165,6 +165,12 @@ public:
 	Vector m_RoomScaleLastBody = { 0,0,0 };
 	bool m_WalkStickActive = false;
 	bool m_RoomScalePortals = true;			// config "RoomScalePortals": walk and peek through portals
+	Vector m_RoomScaleAbsorbed = { 0,0,0 };	// this tick: game movement that came off the head's lead (Portal 1)
+	unsigned long m_RoomScalePortalTick = 0;	// GetTickCount of the last trip that kept the lead (Portal 1)
+	Vector m_RoomScaleLostLead = { 0,0,0 };	// the lead dropped by the last jump of the body, and when
+	unsigned long m_RoomScaleLostTick = 0;
+	// Turns the head's lead with a trip through a portal, or drops it if the pair is not upright.
+	void CarryLeadThroughPortal(float turn, bool upright);
 	bool m_RoomScaleCoasting = false;	// a push just ended and the body is still sliding
 	unsigned long m_RoomScaleCoastTick = 0;	// when that slide began
 	bool m_RoomScalePushing = false;		// the body is blocked: let the game's own movement follow the head
@@ -292,6 +298,11 @@ public:
 	float m_MenuPulseStrength[2] = {};
 	// The carried object is drawn at your hand, set each frame by UpdateHeldObject.
 	void UpdateHeldObject(void *localPlayer);
+	// Where it goes, from where you stand now. Also called just before drawing, or it trails you by a frame.
+	void PlaceHeldObject(void *localPlayer);
+#ifdef P2VR_PORTAL1
+	Vector KeepHeldOutOfWalls(void *localPlayer, void *held, const Vector &to, const QAngle &angles);
+#endif
 	void *m_HeldRenderable = nullptr;
 	void *m_HeldEntity = nullptr;
 	Vector m_HeldDrawAt;
@@ -456,6 +467,7 @@ public:
 	Vector GetViewOrigin(Vector setupOrigin);
 	bool PortalBetween(const Vector &point, VMatrix &matrix, const void *skip = nullptr);
 	void ShotThroughPortal(Vector &start, Vector &direction);
+	Vector GunTip(const Vector &eye);		// the gun's muzzle, held by someone looking from `eye`
 	bool EyeNearPortal(const Vector &eye, bool through);
 	bool m_HideOwnModel = false;			// set while drawing a view that looks through a portal
 	Vector m_BodyAtView;					// where the copy of your body next to your eyes would be
